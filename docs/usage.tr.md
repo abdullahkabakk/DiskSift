@@ -1,121 +1,132 @@
 # DiskSift kullanım kılavuzu
 
-DiskSift, dosya ve klasörlerin disk kullanımını inceleyip seçilen öğeleri
-işletim sisteminin Çöp Kutusu'na veya Geri Dönüşüm Kutusu'na taşıyan bir komut
-satırı aracıdır. Varsayılan sürüm Python ile Windows, Linux ve macOS üzerinde
-çalışır.
+DiskSift, Windows, Linux ve macOS için komut satırı disk kullanım
+gezginidir. Büyük dosya ve klasörleri bulabilir, inceleyebilir ve seçilen tek
+bir öğeyi işletim sisteminin Çöp Kutusu'na veya Geri Dönüşüm Kutusu'na
+taşıyabilirsiniz. Ana uygulama Rust ile yazılmıştır.
 
-## Gereksinimler ve platformlar
+## Gereksinimler ve platform desteği
 
-- Python 3.10 veya üstü gerekir. Taşınabilir sürüm yalnızca Python standart
-  kütüphanesini kullanır.
-- Windows'ta öğeler Windows Shell aracılığıyla Geri Dönüşüm Kutusu'na taşınır.
-- Linux'ta FreeDesktop Çöp Kutusu düzeni kullanılır. Birim güvenli, aynı birim
-  üzerinde ve üzerine yazmadan taşıma işlemini desteklemiyorsa işlem başarısız
-  olur.
-- macOS'ta öğeler Finder aracılığıyla Çöp Sepeti'ne taşınır.
+Kaynak koddan derlemek için Rust araç zinciri ve Cargo gerekir. Cargo derleme
+bağımlılıklarını indirir. Python yedek uygulaması Python 3.10+ ve standart
+kütüphane ile çalışır.
 
-Taşınabilir sürümde tarama ve onaylı taşıma komutları vardır. Eski Objective-C
-sürümü yalnızca macOS'te `make legacy-macos` ile derlenebilir; daha gelişmiş
-etkileşimli arayüzü içerir. Taşınabilir sürümde oturum içi geri alma ve özel
-alan tahmini yoktur. Taşınan öğeleri işletim sisteminin kendi Çöp Kutusu veya
-Geri Dönüşüm Kutusu arayüzünden geri yükleyin.
+- Linux'ta öğeler kullanıcının FreeDesktop Çöp Kutusu'na taşınır. Başka bir
+  birimdeki öğeler için birime özel Çöp Kutusu hedefleri henüz desteklenmez;
+  taşıma bu durumda başarısız olabilir.
+- Windows'ta öğeler Windows Shell üzerinden Geri Dönüşüm Kutusu'na taşınır.
+- macOS'ta öğeler Finder üzerinden Çöp Sepeti'ne taşınır.
+- `restore` komutu şimdilik yalnızca Linux Çöp Kutusu öğelerini geri yükler.
+  Windows ve macOS'ta kendi Çöp Kutusu arayüzlerini kullanın.
 
-## Kurulum
+## Derleme ve kurulum
 
-macOS veya Linux'ta `make` ve Python 3.10+ kuruluysa:
+Rust ve Cargo kuruluysa:
 
 ```sh
-make
-make install
+cargo build --release --manifest-path rust/Cargo.toml
+cargo install --path rust
 ```
 
-Varsayılan kurulum yolu `~/.local/bin` dizinidir. Gerekirse bu dizini PATH'e
-ekleyin. Kurulum önekini `make install PREFIX=/istediğiniz/yol` ile
-değiştirebilirsiniz. Windows'ta Makefile'ın kurulum hedefi Unix benzeri bir
-`make` ve `install` ortamı bekler; betiği doğrudan `py -3` ile çalıştırın.
+İlk komut release ikilisini derler. İkinci komut `disksift` komutunu Cargo'nun
+ikili dizinine kurar; bu dizin PATH içinde olmalıdır. Linux ve macOS'ta Makefile
+da kullanılabilir; `make install` varsayılan olarak `~/.local/bin` dizinine
+kurulum yapar.
 
-## Kullanım
-
-Depo içinden doğrudan çalıştırma:
+Make kullanmadan Rust sürümünü doğrudan çalıştırabilirsiniz:
 
 ```sh
-python3 portable/disksift.py --help
+cargo run --manifest-path rust/Cargo.toml -- --version
+cargo run --manifest-path rust/Cargo.toml -- scan ~/Downloads
+```
+
+Python yedek sürümü:
+
+```sh
+make python-fallback
 python3 portable/disksift.py scan ~/Downloads
-python3 portable/disksift.py scan ~/Downloads --json
-python3 portable/disksift.py scan ~/Downloads --exclude node_modules --exclude .cache
-python3 portable/disksift.py browse ~/Downloads --exclude node_modules
-python3 portable/disksift.py trash ~/Downloads/eski-arsiv.zip --confirm TRASH
-python3 portable/disksift.py restore ~/.local/share/Trash/files/eski-arsiv.zip
 ```
 
 Windows'ta `python3` komutu yoksa `py -3 portable\disksift.py ...` kullanın.
-Kurulumdan sonra `python3 portable/disksift.py` yerine `disksift` yazabilirsiniz.
+Python sürümünün özellikleri Rust ana uygulamasıyla tamamen aynı değildir.
 
-Terminal etkileşimliyse parametresiz `disksift` ev dizinini açar. Ok tuşu
-desteği yoktur; ekrandaki liste numaralarını ve komutları yazın:
-Etkileşimli ekranda sınıf etiketleri renklidir; boyut çubukları öğeleri
-birbiriyle karşılaştırmayı, klasör toplamı ve birimdeki boş alan da genel
-durumu hızlıca görmeyi sağlar. Ayrıca ad ve yaygın uzantılara göre geliştirme,
-önbellek, medya, uygulama ve kişisel dosya grupları için yaklaşık dağılım
-gösterilir. Bu gruplama tahmindir, dosya içeriğini taramaz. Çıktı dosyaya
-yönlendirilirse veya `NO_COLOR` ayarlıysa renkler kapatılır.
+## Etkileşimli kullanım
+
+Terminal etkileşimliyse argümansız `disksift`, ev dizinini açar. İstem satırına
+komut yazın:
 
 | Komut | İşlem |
 | --- | --- |
-| `3` | Görünen listede 3. öğeyi aç; dosyaysa bilgisini gösterir |
+| `3` | Görünen listede 3. öğeyi aç; dosyaysa bilgi gösterir |
 | `i 3` | 3. öğenin sınıfını, nedenini ve boyutlarını gösterir |
-| `s 3` | 3. öğeyi toplu temizlik için seçer veya seçimi kaldırır |
-| `t 3` | Tek öğeyi önizler; taşımak için `TRASH` yazarak onay verin |
-| `t` | Seçili öğeleri ve toplam ayrılmış alanı önizler; tek `TRASH` onayıyla taşır |
-| `u` | Linux'ta bu oturumdaki son taşıma işlemini geri alır |
-| `/ ad` | Görünen öğeleri ada göre arar |
+| `t 3` | Tek öğe için taşıma adımını başlatır; istemde `TRASH` yazıp onaylayın |
+| `/ ad` | Görünen öğelerde ada göre arar |
 | `f candidate`, `f caution`, `f protected` | Sınıfa göre süzer |
 | `f clear` | Süzgeci kaldırır |
 | `b` | Önceki klasöre döner |
 | `r` | Geçerli klasörü yeniler |
-| `n` / `p` | Sonraki / önceki sayfa |
 | `q` | Çıkar |
 
-`scan [klasör]` verilen klasörün doğrudan öğelerini listeler ve her klasörün
-alt öğelerini ölçerek boyutunu hesaplar. Metin çıktısı en büyük 200 doğrudan
-öğeyi gösterir. `--json` tüm doğrudan öğeleri ve her öğenin ayrılmış/mantıksal
-baytını, alt öğe sayısını, sınıfını ve eksik tarama durumunu verir. Bu, bütün
-dosya ağacını düz bir listeye döken envanter değildir.
-`--exclude AD`, adı eşleşen öğeleri tüm derinliklerde atlar; birden çok kez
-kullanılabilir. Terminalde tarama ilerlemesi gösterilir, `Ctrl+C` iptal eder.
+Arayüz yazı tabanlıdır; ok tuşlarıyla gezinme yoktur. `n`/`p` ile sayfa
+değiştirin, `s N` ile öğe seçin, `t` ile toplu taşıma önizlemesini açın ve
+Linux'ta oturum içinde son Çöp Kutusu taşımasını `u` ile geri alın. Etkileşimli
+terminalde tarama ilerlemesi gösterilir. Her sayfada en fazla 20 öğe vardır.
 
-Taşıma komutu da ayrıca kullanılabilir; `--confirm TRASH` zorunludur:
+## Rapor ve doğrudan taşıma komutları
 
 ```sh
+disksift scan [klasör] [--json] [--exclude AD]
+disksift trash yol --confirm TRASH
+disksift restore çöp-kutusu-yolu
+```
+
+Örnekler:
+
+```sh
+disksift scan ~/Downloads
+disksift scan ~/Downloads --json --exclude node_modules
 disksift trash ~/Downloads/eski-arsiv.zip --confirm TRASH
 ```
 
-Yolu dikkatle kontrol edin. DiskSift dosyayı kalıcı silmez ve Çöp Kutusu'nu
-boşaltmaz. Alan, Çöp Kutusu boşaltılana kadar serbest kalmayabilir. Linux'ta
-`restore PATH` FreeDesktop metaverisini kullanarak öğeyi geri getirir; hedefte
-dosya varsa üzerine yazmayı reddeder. Windows ve macOS'ta işletim sisteminin
-Çöp Kutusu arayüzünü kullanın.
+`scan`, verilen klasörün doğrudan öğelerini listeler ve klasörlerin boyutunu
+alt öğelerini ölçerek hesaplar. Metin çıktısında en büyük 200 doğrudan öğe
+gösterilir; JSON tüm doğrudan öğeleri içerir. `--exclude AD`, ada uyan
+klasörleri hem üst düzey listeden hem de alt klasör ölçümünden çıkarır. Raporda
+ayrılmış ve mantıksal bayt, sınıf, alt öğe sayısı ve eksik tarama durumu bulunur.
+Bu rapor her alt dosyayı düz biçimde listeleyen tam bir envanter değildir.
 
-## Sınıflar, güvenlik ve ölçüm
+`trash` komutu için `--confirm TRASH` zorunludur. Yolu kontrol edip onaylayın.
+DiskSift öğeyi kalıcı olarak silmez ve Çöp Kutusu'nu boşaltmaz. Linux'ta
+`restore`, kullanıcının Çöp Kutusu `files` dizinindeki öğe yolunu alır:
+
+```sh
+disksift restore "$HOME/.local/share/Trash/files/eski-arsiv.zip"
+```
+
+## Güvenlik ve ölçüm
+
+DiskSift ölçüm sırasında sembolik bağlantıları izlemez. Dosya sistemi kökü,
+ev dizininin tamamı, hassas yol parçaları, sembolik bağlantılar, özel dosyalar,
+sabit bağlantılı dosyalar, okunamayan/eksik ağaçlar, dosya sistemi sınırı
+geçişleri ve derinlik sınırını aşan ağaçlar taşınamaz. Hedef işletim sistemine
+aktarılmadan hemen önce yeniden kontrol edilir. Windows ve macOS'un yerel Çöp
+Kutusu API'leri yol kabul ettiğinden doğrulama ile taşıma arasında küçük bir
+yarış aralığı kalabilir.
 
 - **PROTECTED / KORUMALI:** Taşıma engellenir.
-- **CAUTION / DİKKAT:** Kişisel veya proje verisi bulunabilir.
-- **CANDIDATE / ADAY:** Adına göre önbellek ya da yeniden üretilebilir çıktı
-  olabileceğine dair tahmindir; güvenli silme garantisi değildir.
+- **CAUTION / DİKKAT:** Kişisel veya proje verisi olabilir.
+- **CANDIDATE / ADAY:** İsim temelli tahmine göre önbellek ya da yeniden
+  üretilebilir çıktı olabilir; güvenli silme garantisi değildir.
 
-Taşınabilir sürüm; kök dizini, ev dizininin tamamını, hassas yol parçalarını,
-sembolik bağlantıları, özel dosyaları, sabit bağlantıları, birim sınırı
-geçişlerini, okunamayan/eksik ağaçları ve derinlik sınırını aşan dizinleri
-taşımayı engeller. Bu kurallar her önemli dosyayı tanıyamaz. macOS'teki eski
-Objective-C sürümünün kuralları taşınabilir sürümle tamamen aynı değildir.
+Unix sistemlerinde boyut ayrılmış disk bloklarına, Windows'ta mantıksal boyuta
+dayanır. Klasör toplamı okunabilen alt öğeleri kapsar. Anlık görüntüler,
+klonlar, metaveriler, izin kısıtları ve Çöp Kutusu davranışı açılan gerçek
+alanı değiştirebilir. Taşınan alan Çöp Kutusu boşaltılana kadar serbest
+kalmayabilir. Rust sürümü özel/yalnızca bu öğeye ait alan tahmini yapmaz.
 
-Sembolik bağlantılar ölçüm sırasında izlenmez. Boyut, işletim sistemi
-sağlıyorsa ayrılmış disk bloklarından; sağlamıyorsa mantıksal dosya boyutundan
-hesaplanır. İzin kısıtları, dosya sistemi anlık görüntüleri, klonlar ve
-metaveriler nedeniyle gösterilen toplam açılacak gerçek alanla farklı olabilir.
-Taşınabilir sürüm özel veya yalnızca bu öğeye ait alan tahmini yapmaz.
+## Python yedek sürümü
 
-Windows ve macOS geri yüklemeyi kendi masaüstü Çöp Kutusu arayüzlerinden
-sağlar. Linux'ta taşıma FreeDesktop Çöp Kutusu'na yapılır; güvenli taşıma
-sağlanamıyorsa DiskSift kopyalama veya üzerine yazma denemeden hata verir.
+`portable/disksift.py` standart kütüphane tabanlı yedek uygulamadır. Yardım için
+`python3 portable/disksift.py --help` (Windows'ta `py -3`) kullanın. Tarama,
+onaylı taşıma ve yazı tabanlı gezgin sunar; Rust ile aynı özelliklere sahip
+değildir. Linux geri yükleme ve `--exclude` seçeneği Python sürümünde yoktur.

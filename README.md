@@ -1,137 +1,140 @@
 # DiskSift
 
-DiskSift is a command-line tool for finding large files and folders, then
-moving a selected item to the operating system's Trash or Recycle Bin. The
-default implementation is a portable Python CLI for Windows, Linux, and macOS.
+DiskSift is a command-line disk usage explorer for Windows, Linux, and macOS.
+It lists large files and folders, lets you browse and inspect items, and can
+move selected items to the operating system's Trash or Recycle Bin.
 
 ## Requirements and platform support
 
-- Python 3.10 or newer. The portable version uses only the Python standard
-  library; it has no third-party runtime dependencies.
-- Windows: the Windows Shell moves items to the Recycle Bin.
-- Linux: the tool uses the FreeDesktop Trash layout. A safe move can fail when
-  the volume does not support the required same-volume, no-overwrite rename.
-- macOS: the tool asks Finder to move items to Trash.
+The primary implementation is Rust. Install a Rust toolchain with Cargo to
+build from source. The Rust CLI has no third-party runtime requirement after
+building; Cargo downloads its build dependencies. A Python standard-library
+fallback is also available and requires Python 3.10 or newer.
 
-The portable version provides an interactive text browser, scan reports, and
-confirmed move-to-Trash commands. Linux supports in-session undo and a `restore`
-command; Windows and macOS restore through their OS Trash interfaces. Private
-space estimates are not available in the portable version. The earlier
-Objective-C implementation remains available on macOS as `make legacy-macos`; it has a richer browser with
-additional measurement features.
-See [platform details](docs/platform-support.md).
+- Linux: move items to the user's FreeDesktop home Trash. Cross-volume Trash
+  destinations are not implemented yet, so a move can fail when the target
+  filesystem differs from the home Trash filesystem.
+- Windows: ask the Windows Shell to move items to the Recycle Bin.
+- macOS: ask Finder to move items to Trash.
+- `restore` is currently available only for items in the Linux Trash. On
+  Windows and macOS, restore items through the OS Recycle Bin or Trash UI.
 
-## Run
+## Build and install
 
-Run from the repository with Python:
+With Rust and Cargo installed:
 
 ```sh
-python3 portable/disksift.py --help
+cargo build --release --manifest-path rust/Cargo.toml
+cargo install --path rust
+```
+
+The first command builds the release binary. The second installs `disksift`
+under Cargo's binary directory, which should be on `PATH`. On Linux and macOS,
+`make` and `make install` are also available; the Makefile installs to
+`~/.local/bin` by default.
+
+You can also run the Rust implementation directly without Make:
+
+```sh
+cargo run --manifest-path rust/Cargo.toml -- --version
+cargo run --manifest-path rust/Cargo.toml -- scan ~/Downloads
+```
+
+To use the Python fallback:
+
+```sh
+make python-fallback
 python3 portable/disksift.py scan ~/Downloads
-python3 portable/disksift.py scan ~/Downloads --json
-python3 portable/disksift.py scan ~/Downloads --exclude node_modules --exclude .cache
-python3 portable/disksift.py browse ~/Downloads --exclude node_modules
-python3 portable/disksift.py trash ~/Downloads/old-file.zip --confirm TRASH
-python3 portable/disksift.py restore ~/.local/share/Trash/files/old-file.zip
 ```
 
 On Windows, use `py -3 portable\disksift.py ...` if `python3` is not on PATH.
-When run with no arguments in an interactive terminal, DiskSift opens the home
-folder browser. Type commands at its prompt:
+The Python fallback is not the primary implementation and its supported
+features differ from Rust.
+
+## Usage
+
+In an interactive terminal, running `disksift` with no arguments opens the
+home directory browser. Type commands at its prompt:
 
 | Command | Action |
 | --- | --- |
 | `3` | Open item 3; show details if it is a file |
 | `i 3` | Show classification, reason, and size details |
 | `s 3` | Select or deselect item 3 for a cleanup batch |
-| `t 3` | Preview one item, then type `TRASH` to confirm |
-| `t` | Preview all selected items and move them after one `TRASH` confirmation |
-| `u` | Restore the latest move in this session on Linux |
+| `t 3` | Preview one target and ask for `TRASH` confirmation |
 | `/ name` | Search visible items by name |
 | `f candidate`, `f caution`, `f protected` | Filter by classification |
 | `f clear` | Clear the filter |
 | `b` | Go back to the previous folder |
 | `r` | Refresh the current folder |
-| `n` / `p` | Next / previous page |
 | `q` | Quit |
 
-The browser uses typed commands rather than arrow-key navigation. Without a
-subcommand, a non-interactive run prints help instead.
-In an interactive terminal, the browser colors classification labels and adds
-relative size bars, a readable folder total, and free space on the volume. It
-also groups the visible folder contents by names and common file extensions
-(development, caches, media, apps, personal files, and other). These are
-heuristics, not a content scan. Colors are disabled for redirected output and
-when `NO_COLOR` is set.
-The `scan` command lists the largest direct children of a folder and measures
-directory sizes recursively. Text output shows up to 200 entries; JSON returns
-the full set of direct children. JSON includes each item's allocated and
-logical byte counts, descendant count, classification, and incomplete-scan
-status. This is a folder listing, not a flattened inventory of every file in
-the entire tree.
-Repeat `--exclude NAME` to skip matching basenames at any depth. Interactive
-scans show a progress count on a terminal; press Ctrl+C to cancel.
+The browser is text-based and does not use arrow keys. It supports page
+navigation (`n`/`p`), batch selection (`s N`) with one preview and confirmation
+(`t`), and Linux Trash undo (`u`) during the current session. Scans show
+progress in interactive terminals. The list shows up to 20 matching items per
+page.
 
-`trash` requires the exact `--confirm TRASH` argument. Check the path before
-running it. DiskSift moves the item to the OS Trash; it does not permanently
-delete it or empty the Trash. On macOS and Windows, the native desktop may
-provide its own confirmation or restore UI.
-On Linux, `restore PATH` reads the item's FreeDesktop Trash metadata and refuses
-to overwrite an existing original path. Session undo is Linux-only because the
-Windows/macOS shell interfaces do not return enough portable restore metadata.
-Batch moves preflight every selected item; if an item changes or a platform
-operation fails during the batch, earlier successful moves stay in Trash and
-the browser reports which items moved.
-
-## Install
-
-On macOS or Linux, with `make` and Python 3.10+ installed:
+For reports and direct single-item operations, use:
 
 ```sh
-make
-make install
+disksift browse [folder]
+disksift scan [folder] [--json] [--exclude NAME]
+disksift trash path --confirm TRASH
+disksift restore trash-path
 ```
 
-By default, this installs `disksift` into `~/.local/bin`. Add that directory to
-your `PATH` if needed. Change the prefix with `make install PREFIX=/your/prefix`.
-On Windows, run the Python script directly with `py -3`; the Makefile's install
-target expects a Unix-like `make` and `install` environment.
+For example:
+
+```sh
+disksift scan ~/Downloads
+disksift scan ~/Downloads --json --exclude node_modules
+disksift trash ~/Downloads/old-file.zip --confirm TRASH
+```
+
+`scan` lists direct children and recursively measures directory sizes. Text
+output shows up to the largest 200 direct children; JSON includes all direct
+children. `--exclude NAME` skips matching basenames during recursive measuring
+and from the top-level list. The report includes allocated and logical bytes,
+classification, item counts, and incomplete-scan status. It is not a flattened
+inventory of every descendant.
+
+The `trash` command requires the exact `--confirm TRASH` argument. Check the
+path before confirming. DiskSift moves the item to the OS Trash; it does not
+permanently delete items or empty the Trash. The Linux `restore` command takes
+the item path under the user's Trash `files` directory, for example:
+
+```sh
+disksift restore "$HOME/.local/share/Trash/files/old-file.zip"
+```
 
 ## Safety and measurement
 
-DiskSift never follows symbolic links while measuring a directory. A move is
-blocked for the filesystem root, the whole home directory, sensitive path
-components, symlinks, special files, hard-linked files, unreadable or
-incompletely verified trees, filesystem-boundary crossings, and trees beyond
-the depth limit. The item is checked again immediately before the OS handoff.
-These checks reduce risk but cannot identify every important file, and an OS
-Trash API may have different behavior from the scanner. Review the path and
-contents before confirming.
+DiskSift does not follow symbolic links while measuring. A move is blocked for
+the filesystem root, the whole home directory, sensitive path components,
+symlinks, special files, hard-linked files, unreadable or incompletely verified
+trees, filesystem-boundary crossings, and trees beyond the depth limit. The
+target is checked again immediately before the operating system handoff.
+Native OS Trash APIs accept paths, so a small race window remains on Windows
+and macOS between validation and the OS move.
 
 **PROTECTED** means DiskSift blocks the move. **CAUTION** means personal or
 project data may be present. **CANDIDATE** is a name-based guess that an item
-may be cache or reproducible output. It is not a safety guarantee. The portable
-version's policy is conservative but is not identical to the macOS Objective-C
-version's full path rules.
+may be cache or reproducible output; it is not a safety guarantee. Review the
+contents and path before moving an item.
 
-Sizes use allocated filesystem blocks when the OS exposes them, otherwise the
-logical file size. A folder's measured total includes readable descendants,
-but filesystem snapshots, clones, metadata, permission restrictions, and OS
-Trash behavior can make this differ from space that becomes available. A move
-to Trash may not free space until the Trash is emptied. The portable version
-does not calculate private or exclusive space.
+Sizes use allocated filesystem blocks on Unix systems and logical size on
+Windows. Directory totals include readable descendants, but snapshots, clones,
+metadata, permission limits, and Trash behavior can make totals differ from
+space that becomes available. A move to Trash may not free space until Trash is
+emptied. The Rust CLI does not provide a private or exclusive space estimate.
 
-## Legacy macOS build
+## Python fallback
 
-The earlier Objective-C implementation can be built on macOS with Xcode Command
-Line Tools:
-
-```sh
-make legacy-macos
-./build/disksift
-```
-
-See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes.
+`portable/disksift.py` remains available as a standard-library fallback. Use
+`python3 portable/disksift.py --help` (or `py -3` on Windows). It supports scan
+and confirmed Trash commands plus a typed browser, but its feature set is not
+identical to the Rust CLI; it does not provide Linux restore or `--exclude`.
 
 ## License
 

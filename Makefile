@@ -1,5 +1,6 @@
 PREFIX ?= $(HOME)/.local
 PYTHON ?= python3
+RUST_CARGO ?= cargo
 CC = clang
 CFLAGS ?= -O2 -fobjc-arc -Wall -Wextra
 UNAME_S := $(shell uname -s 2>/dev/null || echo unknown)
@@ -7,19 +8,24 @@ LDLIBS = -framework Foundation
 SOURCES = $(wildcard src/*.m)
 HEADERS = $(wildcard src/*.h)
 
-.PHONY: all portable legacy-macos clean install test portable-test legacy-test platform-check
-all: portable
+.PHONY: all rust-cli python-fallback portable legacy-macos clean install test portable-test rust-test legacy-test platform-check
+all: rust-cli
 
-# Portable implementation. Requires only Python 3.10+ standard library.
-portable:
+# Primary cross-platform implementation. Python remains available as fallback.
+rust-cli:
+	$(RUST_CARGO) build --release --manifest-path rust/Cargo.toml
+
+python-fallback:
 	@$(PYTHON) --version >/dev/null 2>&1 || { echo "Python 3 is required." >&2; exit 2; }
 	@echo "Portable DiskSift is ready: $(PYTHON) portable/disksift.py --help"
+
+portable: python-fallback
 
 # Guard the retained Objective-C build from a confusing Foundation/POSIX error.
 platform-check:
 	@if [ "$(UNAME_S)" != "Darwin" ]; then \
 		echo "The legacy Objective-C build is macOS-only (detected $(UNAME_S))." >&2; \
-		echo "Use the portable Python entry point; see docs/platform-support.md." >&2; \
+		echo "Use the Rust CLI; see docs/platform-support.md." >&2; \
 		exit 2; \
 	fi
 
@@ -44,20 +50,23 @@ build/test_features: platform-check tests/test_features.m $(filter-out src/main.
 portable-test:
 	$(PYTHON) -m unittest discover -s tests -p 'test_portable*.py' -v
 
+rust-test:
+	$(RUST_CARGO) test --manifest-path rust/Cargo.toml
+
 legacy-test: build/test_core build/test_safety build/test_features
 	./build/test_core
 	./build/test_safety
 	./build/test_features
 
 ifeq ($(UNAME_S),Darwin)
-test: portable-test legacy-test
+test: rust-test portable-test legacy-test
 else
-test: portable-test
+test: rust-test portable-test
 endif
 
-install: portable
-	mkdir -p "$(DESTDIR)$(PREFIX)/bin"
-	install -m 755 portable/disksift.py "$(DESTDIR)$(PREFIX)/bin/disksift"
+install: rust-cli
+	$(RUST_CARGO) install --path rust --root "$(DESTDIR)$(PREFIX)" --force
 
 clean:
 	rm -rf build
+	$(RUST_CARGO) clean --manifest-path rust/Cargo.toml
