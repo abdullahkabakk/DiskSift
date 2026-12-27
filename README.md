@@ -43,14 +43,16 @@ disksift /               # Explore the Mac root, which can take a while
 disksift --help
 ```
 
-In the interactive browser, enter a number to open a folder. Use `i 3` for
-details, `s 3` to request moving item 3 to Trash, `g` to go back, `n` or `p`
-to change pages, and `q` to quit. Type `COP` to confirm a move.
+In the interactive browser, use the arrow keys and Enter to browse, or enter
+an item number directly. Use `i 3` for details, `e 3` for an on-demand private
+space estimate, `t 3` to preview and move item 3 to Trash, and `u` to restore
+the last moved item in the current session. Use `/ name` to search, `f candidate`
+to filter, `f clear` to reset the filter, `b` to go back, `r` to refresh,
+`n` or `p` to change pages, and `q` to quit. Type `TRASH` to confirm.
 
-The interface currently uses Turkish labels. **KORUMALI** means protected,
-**DIKKAT** means personal or project data, and **ADAY** means a possible
-cleanup candidate. Candidate labels are heuristics and do not guarantee that
-an item is safe to remove.
+English is the default. Set `DISKSIFT_LANG=tr` for Turkish labels. **PROTECTED**
+items are blocked, **CAUTION** means personal or project data, and
+**CANDIDATE** means possible cleanup data. Candidate labels are estimates.
 
 See the [Turkish usage guide](docs/usage.tr.md) for details.
 
@@ -59,10 +61,16 @@ See the [Turkish usage guide](docs/usage.tr.md) for details.
 DiskSift moves items to Trash using macOS APIs. It never permanently deletes
 items or empties Trash. Protected paths, sensitive names, direct symlinks and
 incompletely scanned folders are blocked. It rechecks an item's identity and
-contents before moving it. Protection is based on names and locations and
-cannot identify every important file.
+contents before moving it. Links, special files, and protected content anywhere
+in a tree block the move. Protection is based on names and locations and
+cannot identify every important file. The macOS Trash API takes a path, so a
+small race window remains after validation. Undo is available only during the
+current session when macOS returns a Trash location. It never overwrites an
+existing destination.
 
-Sizes use allocated blocks reported by the filesystem. APFS clones, hard links
+Sizes use allocated blocks reported by the filesystem. The optional `e` estimate
+uses filesystem private-size attributes for regular files and skips hard links.
+It may be unavailable on some filesystems and excludes directory metadata. APFS clones, hard links
 and snapshots can make totals differ from the space actually reclaimed.
 The scanner does not follow symlinks or cross filesystems in subdirectories.
 Root scans skip device and volume mount trees to avoid duplicate counting.

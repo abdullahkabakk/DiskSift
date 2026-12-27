@@ -33,16 +33,23 @@ macOS gizlilik kısıtlamaları bazı klasörlerin eksik görünmesine yol açab
 
 ## Gezinme
 
-- `3` klasöre girer veya dosyanın bilgisini gösterir.
+Varsayılan dil İngilizcedir. Türkçe için `DISKSIFT_LANG=tr disksift`
+çalıştırın.
+
+- Ok tuşları ve Enter ile öğe seçin veya `3` ile klasöre girin.
 - `i 3` boyutu, sınıflandırmayı ve olası alan kullanım nedenini gösterir.
-- `s 3` öğeyi Çöp Sepeti'ne taşımak için onay ister.
-- `g` geri döner, `y` yeniden tarar, `n` ve `p` sayfa değiştirir.
+- `e 3` dosya sisteminin bildirdiği özel alanı tahmin eder.
+- `t 3` önizleme ve Çöp Sepeti onayı ister.
+- `u` bu oturumda taşınan son öğeyi geri yükler.
+- `/ ad` arar, `f candidate` filtreler, `f clear` filtreyi kaldırır.
+- `b` geri döner, `r` yeniden tarar, `n` ve `p` sayfa değiştirir.
 - `q` çıkar.
 
-Kırmızı **KORUMALI** öğeler taşınamaz. Sarı **DIKKAT** kişisel veya proje
-verisi olabilir. Yeşil **ADAY** etiketi önbellek ya da derleme çıktısı tahminidir.
-Adayların içeriğini de kontrol edin. Alanı geri kazanmak için Çöp Sepeti'ni
-Finder üzerinden boşaltmanız gerekebilir.
+Kırmızı **PROTECTED** öğeler taşınamaz. Sarı **CAUTION** kişisel veya proje
+verisi olabilir. Yeşil **CANDIDATE** etiketi önbellek ya da derleme çıktısı
+tahminidir. Adayların içeriğini kontrol edin. Bağlantılar, özel dosyalar ve
+hassas içerik taşıma işlemini engelleyebilir.
 
 Boyutlar ayrılmış disk bloklarına dayanır. APFS paylaşımı ve anlık görüntüler
-nedeniyle gerçek boşalan alan farklı olabilir.
+nedeniyle gerçek boşalan alan farklı olabilir. `e` tahmini bazı dosya
+sistemlerinde kullanılamaz. Geri yükleme mevcut bir dosyanın üzerine yazmaz.
