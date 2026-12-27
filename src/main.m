@@ -8,6 +8,60 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/statvfs.h>
+
+static int writeJSONReport(NSString *path, Listing *listing) {
+    NSMutableArray *items = [NSMutableArray arrayWithCapacity:listing->count];
+    uint64_t returnedBytes = 0;
+    for (size_t i = 0; i < listing->count; i++) {
+        Entry *entry = &listing->items[i];
+        NSString *itemPath = entryPath(path, entry);
+        NSString *reason = nil;
+        int kind = classify(itemPath, entry->usage, &reason);
+        NSString *label = kind == 2 ? @"protected" : kind == 1 ? @"candidate" : @"caution";
+        returnedBytes += entry->usage.bytes;
+        [items addObject:@{
+            @"name": nameString(entry->name),
+            @"path": itemPath,
+            @"type": S_ISDIR(entry->st.st_mode) ? @"directory" : S_ISREG(entry->st.st_mode) ? @"file" : S_ISLNK(entry->st.st_mode) ? @"symlink" : @"other",
+            @"allocated_bytes": @(entry->usage.bytes),
+            @"logical_bytes": @(entry->usage.logical),
+            @"file_count": @(entry->usage.files),
+            @"incomplete_sections": @(entry->usage.skipped),
+            @"scan_complete": @(!(entry->usage.flags & INCOMPLETE)),
+            @"classification": label,
+            @"classification_reason": DSLocalize(reason) ?: @""
+        }];
+    }
+    struct statvfs volume;
+    NSNumber *available = nil;
+    if (!statvfs(path.fileSystemRepresentation, &volume))
+        available = @((uint64_t)volume.f_bavail * volume.f_frsize);
+    NSMutableDictionary *report = [@{
+        @"schema_version": @1,
+        @"path": path,
+        @"scope": @"direct_children_with_recursive_directory_sizes",
+        @"total_direct_items": @(listing->totalItems),
+        @"returned_items": @(listing->count),
+        @"omitted_items": @(listing->totalItems - listing->count),
+        @"measured_allocated_bytes": @(listing->totalBytes),
+        @"omitted_allocated_bytes": @(listing->totalBytes >= returnedBytes ? listing->totalBytes - returnedBytes : 0),
+        @"incomplete_sections": @(listing->skipped),
+        @"scan_complete": @(listing->skipped == 0),
+        @"size_semantics": @"allocated filesystem blocks; recursive for directories; does not guarantee reclaimable space",
+        @"items": items
+    } mutableCopy];
+    if (available) report[@"volume_available_bytes"] = available;
+    NSError *error = nil;
+    NSData *data = [NSJSONSerialization dataWithJSONObject:report options:NSJSONWritingPrettyPrinted error:&error];
+    if (!data) {
+        fprintf(stderr, "Could not encode JSON report: %s\n", error.localizedDescription.UTF8String ?: "unknown error");
+        return 1;
+    }
+    fwrite(data.bytes, 1, data.length, stdout);
+    putchar('\n');
+    return ferror(stdout) ? 1 : 0;
+}
 
 static BOOL confirmAndTrash(NSString *path, Entry *entry, NSMutableArray<DSRestoreRecord *> *undo) {
     NSString *reason = nil;
@@ -55,10 +109,22 @@ int main(int argc, const char *argv[]) {
         if (argc > 1 && !strcmp(argv[1], "--version")) { puts(DSLocalizeUTF8("disksift 0.2.0-dev")); return 0; }
         int scanOnly = argc > 1 && !strcmp(argv[1], "scan");
         int arg = scanOnly ? 2 : 1;
-        if (argc > arg+1 || (argc > arg && argv[arg][0] == '-')) {
-            fprintf(stderr, "%s", DSLocalizeUTF8("Geçersiz seçenek. disksift --help\n")); return 2;
+        BOOL jsonOutput = NO;
+        const char *pathArg = NULL;
+        if (scanOnly) {
+            for (int i = arg; i < argc; i++) {
+                if (!strcmp(argv[i], "--json")) jsonOutput = YES;
+                else if (argv[i][0] == '-' || pathArg) {
+                    fprintf(stderr, "%s", DSLocalizeUTF8("Geçersiz seçenek. disksift --help\n")); return 2;
+                } else pathArg = argv[i];
+            }
+        } else {
+            if (argc > arg+1 || (argc > arg && argv[arg][0] == '-')) {
+                fprintf(stderr, "%s", DSLocalizeUTF8("Geçersiz seçenek. disksift --help\n")); return 2;
+            }
+            if (argc > arg) pathArg = argv[arg];
         }
-        NSString *input = argc > arg ? [[NSFileManager defaultManager] stringWithFileSystemRepresentation:argv[arg] length:strlen(argv[arg])] : homePath;
+        NSString *input = pathArg ? [[NSFileManager defaultManager] stringWithFileSystemRepresentation:pathArg length:strlen(pathArg)] : homePath;
         if ([input isEqualToString:@"~"]) input = homePath;
         else if ([input hasPrefix:@"~/"]) input = [homePath stringByAppendingPathComponent:[input substringFromIndex:2]];
         NSString *path = input ? canonicalPath(input) : nil;
@@ -74,6 +140,11 @@ int main(int argc, const char *argv[]) {
             fprintf(stderr, DSLocalizeUTF8("Tarama başarısız: %s\n"), strerror(error)); freeListing(&listing); return 1;
         }
         setSelectedItem(interactive && listing.count ? 0 : NSNotFound);
+        if (jsonOutput) {
+            int result = writeJSONReport(path, &listing);
+            freeListing(&listing);
+            return result;
+        }
         showListing(path, &listing, page, !interactive);
         if (!interactive) { freeListing(&listing); return 0; }
         for (;;) {

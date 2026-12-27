@@ -25,14 +25,22 @@ static void renderListing(NSString *path, Listing *l, NSIndexSet *indices, size_
     printf(DSLocalizeUTF8("\n%s\n"), displayString(path).UTF8String);
     struct statvfs v;
     if (!statvfs(path.fileSystemRepresentation, &v)) {
-        printf(DSLocalizeUTF8("Toplam ölçülen alan %s  |  Birimde kullanılabilir %s\n"),
+        printf(DSLocalizeUTF8("Ölçülen ayrılmış alan %s  |  Birimde kullanılabilir %s\n"),
             formatBytes(l->totalBytes).UTF8String,
             formatBytes((uint64_t)v.f_bavail * v.f_frsize).UTF8String);
-    } else printf(DSLocalizeUTF8("Toplam ölçülen alan %s\n"), formatBytes(l->totalBytes).UTF8String);
+    } else printf(DSLocalizeUTF8("Ölçülen ayrılmış alan %s\n"), formatBytes(l->totalBytes).UTF8String);
     printf(DSLocalizeUTF8("%llu doğrudan öğe"), (unsigned long long)l->totalItems);
     if (l->totalItems > l->count) printf(DSLocalizeUTF8(" | En büyük %zu gösteriliyor"), l->count);
     if (l->skipped) printf(DSLocalizeUTF8(" | Eksik okuma: %llu"), (unsigned long long)l->skipped);
     printf("%s", DSLocalizeUTF8("\n"));
+    if (l->totalItems > l->count) {
+        uint64_t shownBytes = 0;
+        for (size_t i = 0; i < l->count; i++) shownBytes += l->items[i].usage.bytes;
+        printf(DSLocalizeUTF8("Gösterilmeyen öğeler: %llu | Bu öğelerin ölçülen ayrılmış alanı: %s\n"),
+            (unsigned long long)(l->totalItems - l->count),
+            formatBytes(l->totalBytes >= shownBytes ? l->totalBytes - shownBytes : 0).UTF8String);
+    }
+    puts(DSLocalizeUTF8("Ayrılmış alan ölçümüdür; silince geri kazanılacak alanla aynı olmayabilir."));
     size_t count = indices ? indices.count : l->count;
     size_t start = all ? 0 : page * DS_PAGE_SIZE, end = all ? count : start + DS_PAGE_SIZE;
     if (end > count) end = count;
@@ -98,7 +106,7 @@ void showInfo(NSString *path, Entry *e) {
     printf(DSLocalizeUTF8("\n%s\n"), displayString(path).UTF8String);
     printColored(kind, tag(kind));
     printf(DSLocalizeUTF8("  %s\n"), DSLocalize(why).UTF8String);
-    printf(DSLocalizeUTF8("Diskte %s | Mantıksal boyut %s | Dosya/bağ %llu\n"),
+    printf(DSLocalizeUTF8("Ayrılmış alan %s | Mantıksal boyut %s | Dosya/bağ %llu\n"),
         formatBytes(e->usage.bytes).UTF8String, formatBytes(e->usage.logical).UTF8String,
         (unsigned long long)e->usage.files);
     printf(DSLocalizeUTF8("Neden: %s\n"), DSLocalize(spaceExplanation(path, &e->st)).UTF8String);
@@ -122,7 +130,8 @@ void help(void) {
          "Kullanım\n"
          "  disksift                  Ev dizinini etkileşimli aç\n"
          "  disksift [klasör]         Belirtilen klasörü aç\n"
-         "  disksift scan [klasör]    Listeyi yazdır ve çık\n"
+         "  disksift scan [klasör]    Doğrudan öğeleri ve alt klasör ölçülerini yazdır\n"
+         "  disksift scan --json [klasör]    Makinece okunabilir JSON raporu\n"
          "  disksift /                Mac kök dizinini aç (uzun sürebilir)\n"
          "  disksift --help           Yardım\n"
          "  disksift --version        Sürüm\n"
@@ -132,5 +141,6 @@ void help(void) {
          "  / metin = ada göre ara   f aday|dikkat|korumali = etiketi süz\n"
          "  / veya f temizle = süzgeci kaldır   q = çık\n"
          "Kırmızı KORUMALI öğeler araçla taşınamaz. Yeşil ADAY etiketi\n"
-         "yalnızca bir tahmindir. Silme öncesinde içeriği kontrol edin."));
+         "yalnızca bir tahmindir. Ayrılmış alan, silince açılan alan garantisi değildir.\n"
+         "JSON raporu doğrudan öğeleri döndürür; klasör boyutları alt öğeleri kapsar."));
 }
