@@ -3,7 +3,18 @@
 DiskSift is a lightweight, native macOS CLI for finding what occupies disk space.
 Browse folders, inspect likely causes, and move selected items to the macOS Trash.
 
-## Build
+## Install with Homebrew
+
+```sh
+brew tap abdullahkabakk/tap
+brew trust --formula abdullahkabakk/tap/disksift
+brew install abdullahkabakk/tap/disksift
+```
+
+Run `disksift --help` to get started. Upgrade with `brew upgrade disksift`.
+The trust command applies only to this formula.
+
+## Build from source
 
 Install the Xcode Command Line Tools, then run
 
