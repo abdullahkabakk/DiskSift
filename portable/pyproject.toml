@@ -1,0 +1,16 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "disksift-portable"
+version = "0.2.0.dev0"
+description = "Read-only cross-platform DiskSift scanner"
+requires-python = ">=3.9"
+license = {text = "MIT"}
+
+[project.scripts]
+disksift-portable = "disksift_portable.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["disksift_portable*"]
