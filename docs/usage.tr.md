@@ -1,6 +1,17 @@
 # DiskSift kullanım kılavuzu
 
-## Başlangıç
+## Homebrew ile kurulum
+
+```sh
+brew tap abdullahkabakk/tap
+brew trust --formula abdullahkabakk/tap/disksift
+brew install abdullahkabakk/tap/disksift
+```
+
+Yalnızca DiskSift formülüne güven verilir. Yardım için `disksift --help`
+çalıştırın. Güncellemek için `brew upgrade disksift` kullanın.
+
+## Kaynaktan derleme
 
 ```sh
 make
