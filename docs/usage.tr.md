@@ -1,55 +1,108 @@
 # DiskSift kullanım kılavuzu
 
-## Homebrew ile kurulum
+DiskSift, dosya ve klasörlerin disk kullanımını inceleyip seçilen öğeleri
+işletim sisteminin Çöp Kutusu'na veya Geri Dönüşüm Kutusu'na taşıyan bir komut
+satırı aracıdır. Varsayılan sürüm Python ile Windows, Linux ve macOS üzerinde
+çalışır.
 
-```sh
-brew tap abdullahkabakk/tap
-brew trust --formula abdullahkabakk/tap/disksift
-brew install abdullahkabakk/tap/disksift
-```
+## Gereksinimler ve platformlar
 
-Yalnızca DiskSift formülüne güven verilir. Yardım için `disksift --help`
-çalıştırın. Güncellemek için `brew upgrade disksift` kullanın.
+- Python 3.10 veya üstü gerekir. Taşınabilir sürüm yalnızca Python standart
+  kütüphanesini kullanır.
+- Windows'ta öğeler Windows Shell aracılığıyla Geri Dönüşüm Kutusu'na taşınır.
+- Linux'ta FreeDesktop Çöp Kutusu düzeni kullanılır. Birim güvenli, aynı birim
+  üzerinde ve üzerine yazmadan taşıma işlemini desteklemiyorsa işlem başarısız
+  olur.
+- macOS'ta öğeler Finder aracılığıyla Çöp Sepeti'ne taşınır.
 
-## Kaynaktan derleme
+Taşınabilir sürümde tarama ve onaylı taşıma komutları vardır. Eski Objective-C
+sürümü yalnızca macOS'te `make legacy-macos` ile derlenebilir; daha gelişmiş
+etkileşimli arayüzü içerir. Taşınabilir sürümde oturum içi geri alma ve özel
+alan tahmini yoktur. Taşınan öğeleri işletim sisteminin kendi Çöp Kutusu veya
+Geri Dönüşüm Kutusu arayüzünden geri yükleyin.
+
+## Kurulum
+
+macOS veya Linux'ta `make` ve Python 3.10+ kuruluysa:
 
 ```sh
 make
-./build/disksift
+make install
 ```
 
-Komutu her klasörden kullanmak için `make install` çalıştırın.
-`~/.local/bin` PATH içinde değilse terminalde `export PATH="$HOME/.local/bin:$PATH"`
-çalıştırın. Kalıcı kullanım için satırı kabuk ayarlarınıza ekleyin.
+Varsayılan kurulum yolu `~/.local/bin` dizinidir. Gerekirse bu dizini PATH'e
+ekleyin. Kurulum önekini `make install PREFIX=/istediğiniz/yol` ile
+değiştirebilirsiniz. Windows'ta Makefile'ın kurulum hedefi Unix benzeri bir
+`make` ve `install` ortamı bekler; betiği doğrudan `py -3` ile çalıştırın.
+
+## Kullanım
+
+Depo içinden doğrudan çalıştırma:
 
 ```sh
-disksift ~/Downloads
-disksift scan ~/.npm
-disksift /
+python3 portable/disksift.py --help
+python3 portable/disksift.py scan ~/Downloads
+python3 portable/disksift.py scan ~/Downloads --json
+python3 portable/disksift.py trash ~/Downloads/eski-arsiv.zip --confirm TRASH
 ```
 
-Kök ve ev dizini taramaları uzun sürebilir. Araç yönetici izni istemez.
-macOS gizlilik kısıtlamaları bazı klasörlerin eksik görünmesine yol açabilir.
+Windows'ta `python3` komutu yoksa `py -3 portable\disksift.py ...` kullanın.
+Kurulumdan sonra `python3 portable/disksift.py` yerine `disksift` yazabilirsiniz.
 
-## Gezinme
+Terminal etkileşimliyse parametresiz `disksift` ev dizinini açar. Ok tuşu
+desteği yoktur; ekrandaki liste numaralarını ve komutları yazın:
+Etkileşimli ekranda sınıf etiketleri renklidir; boyut çubukları öğeleri
+birbiriyle karşılaştırmayı, klasör toplamı ve birimdeki boş alan da genel
+durumu hızlıca görmeyi sağlar. Çıktı bir dosyaya yönlendirilirse veya `NO_COLOR`
+ayarlıysa renkler kapatılır.
 
-Varsayılan dil İngilizcedir. Türkçe için `DISKSIFT_LANG=tr disksift`
-çalıştırın.
+| Komut | İşlem |
+| --- | --- |
+| `3` | Görünen listede 3. öğeyi aç; dosyaysa bilgisini gösterir |
+| `i 3` | 3. öğenin sınıfını, nedenini ve boyutlarını gösterir |
+| `t 3` | 3. öğeyi Çöp Kutusu'na taşıma adımını başlatır; `TRASH` yazıp onay gerekir |
+| `/ ad` | Görünen öğeleri ada göre arar |
+| `f candidate`, `f caution`, `f protected` | Sınıfa göre süzer |
+| `f clear` | Süzgeci kaldırır |
+| `b` | Önceki klasöre döner |
+| `r` | Geçerli klasörü yeniler |
+| `n` / `p` | Sonraki / önceki sayfa |
+| `q` | Çıkar |
 
-- Ok tuşları ve Enter ile öğe seçin veya `3` ile klasöre girin.
-- `i 3` boyutu, sınıflandırmayı ve olası alan kullanım nedenini gösterir.
-- `e 3` dosya sisteminin bildirdiği özel alanı tahmin eder.
-- `t 3` önizleme ve Çöp Sepeti onayı ister.
-- `u` bu oturumda taşınan son öğeyi geri yükler.
-- `/ ad` arar, `f candidate` filtreler, `f clear` filtreyi kaldırır.
-- `b` geri döner, `r` yeniden tarar, `n` ve `p` sayfa değiştirir.
-- `q` çıkar.
+`scan [klasör]` verilen klasörün doğrudan öğelerini listeler ve her klasörün
+alt öğelerini ölçerek boyutunu hesaplar. Metin çıktısı en büyük 200 doğrudan
+öğeyi gösterir. `--json` tüm doğrudan öğeleri ve her öğenin ayrılmış/mantıksal
+baytını, alt öğe sayısını, sınıfını ve eksik tarama durumunu verir. Bu, bütün
+dosya ağacını düz bir listeye döken envanter değildir.
 
-Kırmızı **PROTECTED** öğeler taşınamaz. Sarı **CAUTION** kişisel veya proje
-verisi olabilir. Yeşil **CANDIDATE** etiketi önbellek ya da derleme çıktısı
-tahminidir. Adayların içeriğini kontrol edin. Bağlantılar, özel dosyalar ve
-hassas içerik taşıma işlemini engelleyebilir.
+Taşıma komutu da ayrıca kullanılabilir; `--confirm TRASH` zorunludur:
 
-Boyutlar ayrılmış disk bloklarına dayanır. APFS paylaşımı ve anlık görüntüler
-nedeniyle gerçek boşalan alan farklı olabilir. `e` tahmini bazı dosya
-sistemlerinde kullanılamaz. Geri yükleme mevcut bir dosyanın üzerine yazmaz.
+```sh
+disksift trash ~/Downloads/eski-arsiv.zip --confirm TRASH
+```
+
+Yolu dikkatle kontrol edin. DiskSift dosyayı kalıcı silmez ve Çöp Kutusu'nu
+boşaltmaz. Alan, Çöp Kutusu boşaltılana kadar serbest kalmayabilir.
+
+## Sınıflar, güvenlik ve ölçüm
+
+- **PROTECTED / KORUMALI:** Taşıma engellenir.
+- **CAUTION / DİKKAT:** Kişisel veya proje verisi bulunabilir.
+- **CANDIDATE / ADAY:** Adına göre önbellek ya da yeniden üretilebilir çıktı
+  olabileceğine dair tahmindir; güvenli silme garantisi değildir.
+
+Taşınabilir sürüm; kök dizini, ev dizininin tamamını, hassas yol parçalarını,
+sembolik bağlantıları, özel dosyaları, sabit bağlantıları, birim sınırı
+geçişlerini, okunamayan/eksik ağaçları ve derinlik sınırını aşan dizinleri
+taşımayı engeller. Bu kurallar her önemli dosyayı tanıyamaz. macOS'teki eski
+Objective-C sürümünün kuralları taşınabilir sürümle tamamen aynı değildir.
+
+Sembolik bağlantılar ölçüm sırasında izlenmez. Boyut, işletim sistemi
+sağlıyorsa ayrılmış disk bloklarından; sağlamıyorsa mantıksal dosya boyutundan
+hesaplanır. İzin kısıtları, dosya sistemi anlık görüntüleri, klonlar ve
+metaveriler nedeniyle gösterilen toplam açılacak gerçek alanla farklı olabilir.
+Taşınabilir sürüm özel veya yalnızca bu öğeye ait alan tahmini yapmaz.
+
+Windows ve macOS geri yüklemeyi kendi masaüstü Çöp Kutusu arayüzlerinden
+sağlar. Linux'ta taşıma FreeDesktop Çöp Kutusu'na yapılır; güvenli taşıma
+sağlanamıyorsa DiskSift kopyalama veya üzerine yazma denemeden hata verir.

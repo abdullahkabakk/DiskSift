@@ -1,91 +1,120 @@
 # DiskSift
 
-DiskSift is a lightweight, native macOS CLI for finding what occupies disk space.
-Browse folders, inspect likely causes, and move selected items to the macOS Trash.
+DiskSift is a command-line tool for finding large files and folders, then
+moving a selected item to the operating system's Trash or Recycle Bin. The
+default implementation is a portable Python CLI for Windows, Linux, and macOS.
 
-## Install with Homebrew
+## Requirements and platform support
+
+- Python 3.10 or newer. The portable version uses only the Python standard
+  library; it has no third-party runtime dependencies.
+- Windows: the Windows Shell moves items to the Recycle Bin.
+- Linux: the tool uses the FreeDesktop Trash layout. A safe move can fail when
+  the volume does not support the required same-volume, no-overwrite rename.
+- macOS: the tool asks Finder to move items to Trash.
+
+The portable version provides an interactive text browser, scan reports, and
+confirmed move-to-Trash commands. It does not provide session undo or a
+private-space estimate. Restore items through Finder, Windows Recycle Bin, or
+the Linux desktop Trash. The earlier Objective-C implementation remains
+available on macOS as `make legacy-macos`; it has a richer browser with
+additional measurement features.
+See [platform details](docs/platform-support.md).
+
+## Run
+
+Run from the repository with Python:
 
 ```sh
-brew tap abdullahkabakk/tap
-brew trust --formula abdullahkabakk/tap/disksift
-brew install abdullahkabakk/tap/disksift
+python3 portable/disksift.py --help
+python3 portable/disksift.py scan ~/Downloads
+python3 portable/disksift.py scan ~/Downloads --json
+python3 portable/disksift.py trash ~/Downloads/old-file.zip --confirm TRASH
 ```
 
-Run `disksift --help` to get started. Upgrade with `brew upgrade disksift`.
-The trust command applies only to this formula.
+On Windows, use `py -3 portable\disksift.py ...` if `python3` is not on PATH.
+When run with no arguments in an interactive terminal, DiskSift opens the home
+folder browser. Type commands at its prompt:
 
-## Build from source
+| Command | Action |
+| --- | --- |
+| `3` | Open item 3; show details if it is a file |
+| `i 3` | Show classification, reason, and size details |
+| `t 3` | Start a move to Trash; type `TRASH` when prompted to confirm |
+| `/ name` | Search visible items by name |
+| `f candidate`, `f caution`, `f protected` | Filter by classification |
+| `f clear` | Clear the filter |
+| `b` | Go back to the previous folder |
+| `r` | Refresh the current folder |
+| `n` / `p` | Next / previous page |
+| `q` | Quit |
 
-Install the Xcode Command Line Tools, then run
+The browser uses typed commands rather than arrow-key navigation. Without a
+subcommand, a non-interactive run prints help instead.
+In an interactive terminal, the browser colors classification labels and adds
+relative size bars, a readable folder total, and free space on the volume.
+Colors are disabled for redirected output and when `NO_COLOR` is set.
+The `scan` command lists the largest direct children of a folder and measures
+directory sizes recursively. Text output shows up to 200 entries; JSON returns
+the full set of direct children. JSON includes each item's allocated and
+logical byte counts, descendant count, classification, and incomplete-scan
+status. This is a folder listing, not a flattened inventory of every file in
+the entire tree.
+
+`trash` requires the exact `--confirm TRASH` argument. Check the path before
+running it. DiskSift moves the item to the OS Trash; it does not permanently
+delete it or empty the Trash. On macOS and Windows, the native desktop may
+provide its own confirmation or restore UI.
+
+## Install
+
+On macOS or Linux, with `make` and Python 3.10+ installed:
 
 ```sh
 make
-./build/disksift
-```
-
-To install the command for your user
-
-```sh
 make install
-export PATH="$HOME/.local/bin:$PATH"
 ```
 
-Add the export to your shell configuration to keep it across sessions.
-The install prefix can be changed with `make install PREFIX=/your/prefix`.
-
-## Usage
-
-```sh
-disksift                 # Browse your home directory
-disksift ~/Downloads     # Browse a folder
-disksift scan ~/Library  # Print a read-only report
-disksift /               # Explore the Mac root, which can take a while
-disksift --help
-```
-
-In the interactive browser, use the arrow keys and Enter to browse, or enter
-an item number directly. Use `i 3` for details, `e 3` for an on-demand private
-space estimate, `t 3` to preview and move item 3 to Trash, and `u` to restore
-the last moved item in the current session. Use `/ name` to search, `f candidate`
-to filter, `f clear` to reset the filter, `b` to go back, `r` to refresh,
-`n` or `p` to change pages, and `q` to quit. Type `TRASH` to confirm.
-
-English is the default. Set `DISKSIFT_LANG=tr` for Turkish labels. **PROTECTED**
-items are blocked, **CAUTION** means personal or project data, and
-**CANDIDATE** means possible cleanup data. Candidate labels are estimates.
-
-See the [Turkish usage guide](docs/usage.tr.md) for details.
+By default, this installs `disksift` into `~/.local/bin`. Add that directory to
+your `PATH` if needed. Change the prefix with `make install PREFIX=/your/prefix`.
+On Windows, run the Python script directly with `py -3`; the Makefile's install
+target expects a Unix-like `make` and `install` environment.
 
 ## Safety and measurement
 
-DiskSift moves items to Trash using macOS APIs. It never permanently deletes
-items or empties Trash. Protected paths, sensitive names, direct symlinks and
-incompletely scanned folders are blocked. It rechecks an item's identity and
-contents before moving it. Links, special files, and protected content anywhere
-in a tree block the move. Protection is based on names and locations and
-cannot identify every important file. The macOS Trash API takes a path, so a
-small race window remains after validation. Undo is available only during the
-current session when macOS returns a Trash location. It never overwrites an
-existing destination.
+DiskSift never follows symbolic links while measuring a directory. A move is
+blocked for the filesystem root, the whole home directory, sensitive path
+components, symlinks, special files, hard-linked files, unreadable or
+incompletely verified trees, filesystem-boundary crossings, and trees beyond
+the depth limit. The item is checked again immediately before the OS handoff.
+These checks reduce risk but cannot identify every important file, and an OS
+Trash API may have different behavior from the scanner. Review the path and
+contents before confirming.
 
-Sizes use allocated blocks reported by the filesystem. The optional `e` estimate
-uses filesystem private-size attributes for regular files and skips hard links.
-It may be unavailable on some filesystems and excludes directory metadata. APFS clones, hard links
-and snapshots can make totals differ from the space actually reclaimed.
-The scanner does not follow symlinks or cross filesystems in subdirectories.
-Root scans skip device and volume mount trees to avoid duplicate counting.
-Permission failures and depth limits are reported as incomplete. The largest
-200 direct children are retained per listing.
+**PROTECTED** means DiskSift blocks the move. **CAUTION** means personal or
+project data may be present. **CANDIDATE** is a name-based guess that an item
+may be cache or reproducible output. It is not a safety guarantee. The portable
+version's policy is conservative but is not identical to the macOS Objective-C
+version's full path rules.
 
-## Development
+Sizes use allocated filesystem blocks when the OS exposes them, otherwise the
+logical file size. A folder's measured total includes readable descendants,
+but filesystem snapshots, clones, metadata, permission restrictions, and OS
+Trash behavior can make this differ from space that becomes available. A move
+to Trash may not free space until the Trash is emptied. The portable version
+does not calculate private or exclusive space.
+
+## Legacy macOS build
+
+The earlier Objective-C implementation can be built on macOS with Xcode Command
+Line Tools:
 
 ```sh
-make test
-make clean
+make legacy-macos
+./build/disksift
 ```
 
-The project uses Objective-C, C/POSIX and Foundation. It has no third-party
-runtime dependencies. See [CONTRIBUTING.md](CONTRIBUTING.md) for the workflow.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for development notes.
 
 ## License
 
