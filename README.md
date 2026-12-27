@@ -77,6 +77,13 @@ Root scans skip device and volume mount trees to avoid duplicate counting.
 Permission failures and depth limits are reported as incomplete. The largest
 200 direct children are retained per listing.
 
+## Linux and Windows prototype
+
+The native browser currently requires macOS. A separate
+[portable scanner](portable/README.md) provides read-only reports using
+Python 3.9+ on Linux, Windows and macOS. It has no deletion or restore support.
+Windows may report logical sizes when allocated blocks are unavailable.
+
 ## Development
 
 ```sh
