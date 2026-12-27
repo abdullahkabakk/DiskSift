@@ -16,8 +16,18 @@ build/test_core: tests/test_core.m $(filter-out src/main.m,$(SOURCES)) $(HEADERS
 	mkdir -p build
 	$(CC) $(CFLAGS) -Isrc tests/test_core.m $(filter-out src/main.m,$(SOURCES)) $(LDLIBS) -o $@
 
-test: build/test_core
+build/test_safety: tests/test_safety.m $(filter-out src/main.m,$(SOURCES)) $(HEADERS)
+	mkdir -p build
+	$(CC) $(CFLAGS) -Isrc tests/test_safety.m $(filter-out src/main.m,$(SOURCES)) $(LDLIBS) -o $@
+
+build/test_features: tests/test_features.m $(filter-out src/main.m,$(SOURCES)) $(HEADERS)
+	mkdir -p build
+	$(CC) $(CFLAGS) -Isrc tests/test_features.m $(filter-out src/main.m,$(SOURCES)) $(LDLIBS) -o $@
+
+test: build/test_core build/test_safety build/test_features
 	./build/test_core
+	./build/test_safety
+	./build/test_features
 
 install: build/disksift
 	mkdir -p "$(DESTDIR)$(PREFIX)/bin"

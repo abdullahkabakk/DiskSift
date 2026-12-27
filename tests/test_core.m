@@ -45,10 +45,10 @@ int main(void) {
         assert(listing.items[0].usage.logical == 1024 * 1024);
         assert(classify(deps, listing.items[0].usage, &reason) == 1);
         assert(classify([project stringByAppendingPathComponent:@".git"], listing.items[1].usage, &reason) == 2);
-        assert(!trashEntry([project stringByAppendingPathComponent:@".git"], &listing.items[1], &reason));
+        assert(!trashEntry([project stringByAppendingPathComponent:@".git"], &listing.items[1], NULL, &reason));
         Entry changed = listing.items[0];
         changed.st.st_ino++;
-        assert(!trashEntry(deps, &changed, &reason));
+        assert(!trashEntry(deps, &changed, NULL, &reason));
         freeListing(&listing);
 
         Usage empty = {0}, incomplete = {.flags = INCOMPLETE};

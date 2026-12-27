@@ -1,4 +1,6 @@
+#import "localization.h"
 #import "disk_scan.h"
+#import "policy.h"
 #include <fcntl.h>
 #include <dirent.h>
 #include <unistd.h>
@@ -23,7 +25,7 @@ static void progress(void) {
     if (!progressEnabled || (visited & 4095)) return;
     double t = nowSeconds();
     if (t - lastProgress > 0.35) {
-        fprintf(stderr, "\rTaranıyor… %llu öğe", (unsigned long long)visited);
+        fprintf(stderr, DSLocalizeUTF8("\rTaranıyor… %llu öğe"), (unsigned long long)visited);
         fflush(stderr);
         lastProgress = t;
     }
@@ -56,7 +58,7 @@ static Usage statUsage(const struct stat *st, const char *name) {
         if (st->st_size > 0) u.logical = (uint64_t)st->st_size;
         u.files = 1;
     }
-    if (sensitiveName(name)) u.flags |= SENSITIVE;
+    if (protectedComponent(name) || S_ISLNK(st->st_mode) || (S_ISREG(st->st_mode) && st->st_nlink > 1)) u.flags |= SENSITIVE;
     return u;
 }
 static void markSkipped(Usage *u) { u->flags |= INCOMPLETE; u->skipped++; }
@@ -165,7 +167,7 @@ int scanDirectory(NSString *path, Listing *l) {
         keepEntry(l, e);
     }
     closedir(dir);
-    if (progressEnabled) fprintf(stderr, "\r\033[2KTarama tamamlandı.\n");
+    if (progressEnabled) fprintf(stderr, "%s", DSLocalizeUTF8("\r\033[2KTarama tamamlandı.\n"));
     qsort(l->items, l->count, sizeof(Entry), descending);
     return error;
 }
