@@ -28,8 +28,9 @@ with `make legacy-macos`; it uses Foundation and is not the portable build.
   location and an atomic no-overwrite rename. If the volume does not permit a
   safe move, the operation fails without copying or overwriting.
 - Windows asks the Shell to move items to the Recycle Bin. macOS asks Finder to
-  move items to Trash. Those operating systems own restoration; the portable
-  command does not yet provide session undo.
+  move items to Trash. Those operating systems own restoration. On Linux,
+  `restore PATH` and interactive `u` use FreeDesktop Trash metadata and refuse
+  to overwrite an existing destination; Windows/macOS use their OS Trash UI.
 - The portable backend applies a conservative sensitive-name policy and
   recursively rejects symlinks, special files, hard links, mount crossings,
   unreadable trees, and depth-limited trees before a move. Its policy is not
@@ -37,9 +38,9 @@ with `make legacy-macos`; it uses Foundation and is not the portable build.
 - The target is rechecked immediately before the platform handoff. Windows
   Shell and macOS Finder accept paths rather than already-open directory
   handles, so a small race window remains between validation and the OS move.
-- The portable backend has a typed interactive browser, but no arrow-key
-  navigation, session undo, or private-space estimate. Restore moved items
-  through the operating system's Trash/Recycle Bin.
+- The portable backend has a typed interactive browser but no arrow-key
+  navigation or private-space estimate. Linux session undo is available;
+  Windows/macOS restore through their own Trash/Recycle Bin interfaces.
 
 The portable backend is the supported command path for Windows and Linux today
 and is also available on macOS. The Objective-C implementation is retained for

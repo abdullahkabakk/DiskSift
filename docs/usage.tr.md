@@ -43,7 +43,10 @@ Depo içinden doğrudan çalıştırma:
 python3 portable/disksift.py --help
 python3 portable/disksift.py scan ~/Downloads
 python3 portable/disksift.py scan ~/Downloads --json
+python3 portable/disksift.py scan ~/Downloads --exclude node_modules --exclude .cache
+python3 portable/disksift.py browse ~/Downloads --exclude node_modules
 python3 portable/disksift.py trash ~/Downloads/eski-arsiv.zip --confirm TRASH
+python3 portable/disksift.py restore ~/.local/share/Trash/files/eski-arsiv.zip
 ```
 
 Windows'ta `python3` komutu yoksa `py -3 portable\disksift.py ...` kullanın.
@@ -53,14 +56,19 @@ Terminal etkileşimliyse parametresiz `disksift` ev dizinini açar. Ok tuşu
 desteği yoktur; ekrandaki liste numaralarını ve komutları yazın:
 Etkileşimli ekranda sınıf etiketleri renklidir; boyut çubukları öğeleri
 birbiriyle karşılaştırmayı, klasör toplamı ve birimdeki boş alan da genel
-durumu hızlıca görmeyi sağlar. Çıktı bir dosyaya yönlendirilirse veya `NO_COLOR`
-ayarlıysa renkler kapatılır.
+durumu hızlıca görmeyi sağlar. Ayrıca ad ve yaygın uzantılara göre geliştirme,
+önbellek, medya, uygulama ve kişisel dosya grupları için yaklaşık dağılım
+gösterilir. Bu gruplama tahmindir, dosya içeriğini taramaz. Çıktı dosyaya
+yönlendirilirse veya `NO_COLOR` ayarlıysa renkler kapatılır.
 
 | Komut | İşlem |
 | --- | --- |
 | `3` | Görünen listede 3. öğeyi aç; dosyaysa bilgisini gösterir |
 | `i 3` | 3. öğenin sınıfını, nedenini ve boyutlarını gösterir |
-| `t 3` | 3. öğeyi Çöp Kutusu'na taşıma adımını başlatır; `TRASH` yazıp onay gerekir |
+| `s 3` | 3. öğeyi toplu temizlik için seçer veya seçimi kaldırır |
+| `t 3` | Tek öğeyi önizler; taşımak için `TRASH` yazarak onay verin |
+| `t` | Seçili öğeleri ve toplam ayrılmış alanı önizler; tek `TRASH` onayıyla taşır |
+| `u` | Linux'ta bu oturumdaki son taşıma işlemini geri alır |
 | `/ ad` | Görünen öğeleri ada göre arar |
 | `f candidate`, `f caution`, `f protected` | Sınıfa göre süzer |
 | `f clear` | Süzgeci kaldırır |
@@ -74,6 +82,8 @@ alt öğelerini ölçerek boyutunu hesaplar. Metin çıktısı en büyük 200 do
 öğeyi gösterir. `--json` tüm doğrudan öğeleri ve her öğenin ayrılmış/mantıksal
 baytını, alt öğe sayısını, sınıfını ve eksik tarama durumunu verir. Bu, bütün
 dosya ağacını düz bir listeye döken envanter değildir.
+`--exclude AD`, adı eşleşen öğeleri tüm derinliklerde atlar; birden çok kez
+kullanılabilir. Terminalde tarama ilerlemesi gösterilir, `Ctrl+C` iptal eder.
 
 Taşıma komutu da ayrıca kullanılabilir; `--confirm TRASH` zorunludur:
 
@@ -82,7 +92,10 @@ disksift trash ~/Downloads/eski-arsiv.zip --confirm TRASH
 ```
 
 Yolu dikkatle kontrol edin. DiskSift dosyayı kalıcı silmez ve Çöp Kutusu'nu
-boşaltmaz. Alan, Çöp Kutusu boşaltılana kadar serbest kalmayabilir.
+boşaltmaz. Alan, Çöp Kutusu boşaltılana kadar serbest kalmayabilir. Linux'ta
+`restore PATH` FreeDesktop metaverisini kullanarak öğeyi geri getirir; hedefte
+dosya varsa üzerine yazmayı reddeder. Windows ve macOS'ta işletim sisteminin
+Çöp Kutusu arayüzünü kullanın.
 
 ## Sınıflar, güvenlik ve ölçüm
 

@@ -14,10 +14,10 @@ default implementation is a portable Python CLI for Windows, Linux, and macOS.
 - macOS: the tool asks Finder to move items to Trash.
 
 The portable version provides an interactive text browser, scan reports, and
-confirmed move-to-Trash commands. It does not provide session undo or a
-private-space estimate. Restore items through Finder, Windows Recycle Bin, or
-the Linux desktop Trash. The earlier Objective-C implementation remains
-available on macOS as `make legacy-macos`; it has a richer browser with
+confirmed move-to-Trash commands. Linux supports in-session undo and a `restore`
+command; Windows and macOS restore through their OS Trash interfaces. Private
+space estimates are not available in the portable version. The earlier
+Objective-C implementation remains available on macOS as `make legacy-macos`; it has a richer browser with
 additional measurement features.
 See [platform details](docs/platform-support.md).
 
@@ -29,7 +29,10 @@ Run from the repository with Python:
 python3 portable/disksift.py --help
 python3 portable/disksift.py scan ~/Downloads
 python3 portable/disksift.py scan ~/Downloads --json
+python3 portable/disksift.py scan ~/Downloads --exclude node_modules --exclude .cache
+python3 portable/disksift.py browse ~/Downloads --exclude node_modules
 python3 portable/disksift.py trash ~/Downloads/old-file.zip --confirm TRASH
+python3 portable/disksift.py restore ~/.local/share/Trash/files/old-file.zip
 ```
 
 On Windows, use `py -3 portable\disksift.py ...` if `python3` is not on PATH.
@@ -40,7 +43,10 @@ folder browser. Type commands at its prompt:
 | --- | --- |
 | `3` | Open item 3; show details if it is a file |
 | `i 3` | Show classification, reason, and size details |
-| `t 3` | Start a move to Trash; type `TRASH` when prompted to confirm |
+| `s 3` | Select or deselect item 3 for a cleanup batch |
+| `t 3` | Preview one item, then type `TRASH` to confirm |
+| `t` | Preview all selected items and move them after one `TRASH` confirmation |
+| `u` | Restore the latest move in this session on Linux |
 | `/ name` | Search visible items by name |
 | `f candidate`, `f caution`, `f protected` | Filter by classification |
 | `f clear` | Clear the filter |
@@ -52,19 +58,30 @@ folder browser. Type commands at its prompt:
 The browser uses typed commands rather than arrow-key navigation. Without a
 subcommand, a non-interactive run prints help instead.
 In an interactive terminal, the browser colors classification labels and adds
-relative size bars, a readable folder total, and free space on the volume.
-Colors are disabled for redirected output and when `NO_COLOR` is set.
+relative size bars, a readable folder total, and free space on the volume. It
+also groups the visible folder contents by names and common file extensions
+(development, caches, media, apps, personal files, and other). These are
+heuristics, not a content scan. Colors are disabled for redirected output and
+when `NO_COLOR` is set.
 The `scan` command lists the largest direct children of a folder and measures
 directory sizes recursively. Text output shows up to 200 entries; JSON returns
 the full set of direct children. JSON includes each item's allocated and
 logical byte counts, descendant count, classification, and incomplete-scan
 status. This is a folder listing, not a flattened inventory of every file in
 the entire tree.
+Repeat `--exclude NAME` to skip matching basenames at any depth. Interactive
+scans show a progress count on a terminal; press Ctrl+C to cancel.
 
 `trash` requires the exact `--confirm TRASH` argument. Check the path before
 running it. DiskSift moves the item to the OS Trash; it does not permanently
 delete it or empty the Trash. On macOS and Windows, the native desktop may
 provide its own confirmation or restore UI.
+On Linux, `restore PATH` reads the item's FreeDesktop Trash metadata and refuses
+to overwrite an existing original path. Session undo is Linux-only because the
+Windows/macOS shell interfaces do not return enough portable restore metadata.
+Batch moves preflight every selected item; if an item changes or a platform
+operation fails during the batch, earlier successful moves stay in Trash and
+the browser reports which items moved.
 
 ## Install
 
