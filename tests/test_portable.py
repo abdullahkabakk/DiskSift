@@ -34,6 +34,27 @@ class ScanTests(unittest.TestCase):
             self.assertEqual(rows["notes.txt"]["classification"], "CAUTION")
             self.assertFalse(rows["build"]["incomplete"])
 
+    def test_scan_adds_transparent_category_groupings(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "video.mp4").write_bytes(b"m" * 128)
+            (root / "node_modules").mkdir()
+            (root / "node_modules" / "pkg.js").write_text("module")
+            rows = disksift.scan(root)
+            totals = dict(disksift.category_totals(rows))
+            self.assertIn("Media", totals)
+            self.assertIn("Development", totals)
+            self.assertEqual(sum(totals.values()), sum(row["allocated_bytes"] for row in rows))
+
+    def test_exclusions_match_basenames_recursively(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "keep.txt").write_text("keep")
+            (root / "node_modules" / "package").mkdir(parents=True)
+            (root / "node_modules" / "package" / "large.js").write_text("large")
+            rows = disksift.scan(root, {"node_modules"})
+            self.assertEqual([row["name"] for row in rows], ["keep.txt"])
+
     @unittest.skipUnless(hasattr(os, "symlink"), "symlinks are unavailable")
     def test_measure_does_not_follow_symlink(self):
         with tempfile.TemporaryDirectory() as tmp:
@@ -42,7 +63,10 @@ class ScanTests(unittest.TestCase):
             outside.mkdir()
             (outside / "large.dat").write_bytes(b"z" * 10000)
             link = root / "link"
-            link.symlink_to(outside, target_is_directory=True)
+            try:
+                link.symlink_to(outside, target_is_directory=True)
+            except OSError as error:
+                self.skipTest(f"symlink creation not permitted: {error}")
 
             size, count, incomplete = disksift.measure(link)
 
@@ -76,6 +100,11 @@ class ScanTests(unittest.TestCase):
                     disksift.main()
         self.assertEqual(result.exception.code, 0)
         self.assertIn("disksift", out.getvalue())
+
+    def test_browser_handles_scan_cancellation_without_traceback(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with mock.patch.object(disksift, "scan", side_effect=KeyboardInterrupt()):
+                self.assertEqual(disksift.browse(Path(tmp)), 130)
 
 
 class SafetyTests(unittest.TestCase):
@@ -123,6 +152,29 @@ class SafetyTests(unittest.TestCase):
             self.assertTrue((data_home / "Trash" / "info" / f"{result.name}.trashinfo").exists())
 
     @unittest.skipUnless(disksift.platform.system() == "Linux", "Linux Trash backend only")
+    def test_linux_restore_round_trip_and_conflict_safety(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_home = root / "data"
+            data_home.mkdir()
+            original = root / "restore-me.txt"
+            original.write_text("original")
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data_home)}):
+                trashed = disksift.linux_trash(original, original.stat().st_dev)
+                restored = disksift.linux_restore(trashed)
+            self.assertEqual(restored, original)
+            self.assertEqual(original.read_text(), "original")
+            self.assertFalse(trashed.exists())
+
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data_home)}):
+                trashed = disksift.linux_trash(original, original.stat().st_dev)
+                original.write_text("keep this")
+                with self.assertRaises(FileExistsError):
+                    disksift.linux_restore(trashed)
+            self.assertEqual(original.read_text(), "keep this")
+            self.assertTrue(trashed.exists())
+
+    @unittest.skipUnless(disksift.platform.system() == "Linux", "Linux Trash backend only")
     def test_confirmed_linux_trash_uses_safe_preflight(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
@@ -135,6 +187,49 @@ class SafetyTests(unittest.TestCase):
             self.assertFalse(target.exists())
             trashed = data_home / "Trash" / "files" / "ordinary.txt"
             self.assertEqual(trashed.read_text(), "payload")
+
+    @unittest.skipUnless(disksift.platform.system() == "Linux", "Linux Trash backend only")
+    def test_browser_batch_preview_requires_one_confirmation(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_home = root / "data"
+            data_home.mkdir()
+            folder = root / "folder"
+            folder.mkdir()
+            first = folder / "first.txt"
+            second = folder / "second.txt"
+            first.write_text("first")
+            second.write_text("second")
+            commands = iter(["s 1", "s 2", "t", "TRASH", "q"])
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data_home)}), mock.patch("builtins.input", side_effect=lambda *_: next(commands)):
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(disksift.browse(folder), 0)
+            self.assertFalse(first.exists())
+            self.assertFalse(second.exists())
+            self.assertIn("Moved 2 of 2 selected items", output.getvalue())
+
+    @unittest.skipUnless(disksift.platform.system() == "Linux", "Linux session undo only")
+    def test_browser_u_restores_latest_linux_move(self):
+        from contextlib import redirect_stdout
+        from io import StringIO
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            data_home = root / "data"
+            data_home.mkdir()
+            folder = root / "folder"
+            folder.mkdir()
+            target = folder / "restore-me.txt"
+            target.write_text("keep")
+            commands = iter(["t 1", "TRASH", "u", "q"])
+            with mock.patch.dict(os.environ, {"XDG_DATA_HOME": str(data_home)}), mock.patch("builtins.input", side_effect=lambda *_: next(commands)):
+                output = StringIO()
+                with redirect_stdout(output):
+                    self.assertEqual(disksift.browse(folder), 0)
+            self.assertEqual(target.read_text(), "keep")
+            self.assertIn("Restored:", output.getvalue())
 
 
 if __name__ == "__main__":

@@ -26,6 +26,7 @@ MAX_ITEMS = 200
 PROTECTED_NAMES = {".ssh", ".gnupg", ".aws", ".azure", ".kube", ".config", ".git", ".svn", ".hg", "library", "system", "windows", "program files"}
 CANDIDATE_NAMES = {".cache", "caches", "node_modules", "__pycache__", "deriveddata", "build", "dist"}
 ANSI = {"cyan": "\033[36m", "yellow": "\033[33m", "red": "\033[31m", "blue": "\033[34m", "reset": "\033[0m", "bold": "\033[1m"}
+CATEGORY_COLORS = {"Development": "cyan", "Caches": "yellow", "Media": "blue", "Apps": "red", "Personal files": "cyan", "Other": "blue"}
 
 
 def color_enabled(stream=sys.stdout) -> bool:
@@ -66,8 +67,12 @@ def allocated(st: os.stat_result) -> int:
     return blocks * 512 if blocks is not None else st.st_size
 
 
-def measure(path: Path, depth: int = 0, root_device: int | None = None) -> tuple[int, int, bool]:
+def measure(path: Path, depth: int = 0, root_device: int | None = None, *, excludes: frozenset[str] = frozenset(), progress=None) -> tuple[int, int, bool]:
     """Return allocated bytes, descendant count, incomplete; don't follow links."""
+    if path.name.casefold() in excludes:
+        return 0, 0, False
+    if progress is not None:
+        progress.tick()
     try:
         st = path.lstat()
     except OSError:
@@ -83,7 +88,7 @@ def measure(path: Path, depth: int = 0, root_device: int | None = None) -> tuple
     try:
         with os.scandir(path) as entries:
             for entry in entries:
-                child_size, child_count, child_incomplete = measure(Path(entry.path), depth + 1, device)
+                child_size, child_count, child_incomplete = measure(Path(entry.path), depth + 1, device, excludes=excludes, progress=progress)
                 size += child_size
                 count += child_count
                 incomplete |= child_incomplete
@@ -92,19 +97,42 @@ def measure(path: Path, depth: int = 0, root_device: int | None = None) -> tuple
     return size, count, incomplete
 
 
-def scan(path: Path) -> list[dict]:
+class ScanProgress:
+    def __init__(self):
+        self.visited = 0
+        self.last_print = time.monotonic()
+
+    def tick(self) -> None:
+        self.visited += 1
+        now = time.monotonic()
+        if now - self.last_print >= 0.4:
+            print(f"\rScanning… {self.visited:,} filesystem items (Ctrl+C to cancel)", end="", file=sys.stderr, flush=True)
+            self.last_print = now
+
+    def finish(self) -> None:
+        if self.visited and sys.stderr.isatty():
+            print(f"\rScan complete · {self.visited:,} filesystem items" + " " * 20, file=sys.stderr)
+
+
+def scan(path: Path, excludes: set[str] | None = None, *, show_progress: bool = False) -> list[dict]:
     root = path.resolve(strict=True)
     if not root.is_dir():
         raise ValueError(f"Not a directory: {root}")
     rows = []
+    excluded_names = frozenset(name.casefold() for name in (excludes or set()))
+    progress = ScanProgress() if show_progress and sys.stderr.isatty() else None
     with os.scandir(root) as entries:
         for entry in entries:
+            if entry.name.casefold() in excluded_names:
+                continue
             p = Path(entry.path)
-            size, count, incomplete = measure(p)
+            size, count, incomplete = measure(p, excludes=excluded_names, progress=progress)
             st = p.lstat()
             label, reason = classify(p, st, incomplete)
-            rows.append({"name": entry.name, "path": str(p), "kind": "directory" if stat.S_ISDIR(st.st_mode) else "symlink" if stat.S_ISLNK(st.st_mode) else "file", "classification": label, "reason": reason, "allocated_bytes": size, "logical_bytes": st.st_size, "items": count, "incomplete": incomplete})
+            rows.append({"name": entry.name, "path": str(p), "kind": "directory" if stat.S_ISDIR(st.st_mode) else "symlink" if stat.S_ISLNK(st.st_mode) else "file", "classification": label, "reason": reason, "category": category(p), "allocated_bytes": size, "logical_bytes": st.st_size, "items": count, "incomplete": incomplete})
     rows.sort(key=lambda row: (-row["allocated_bytes"], row["name"].casefold()))
+    if progress is not None:
+        progress.finish()
     return rows
 
 
@@ -117,6 +145,32 @@ def classify(path: Path, st: os.stat_result, incomplete: bool) -> tuple[str, str
     if path.name.casefold() in CANDIDATE_NAMES:
         return "CANDIDATE", "May be cache or reproducible output; inspect before moving"
     return "CAUTION", "Personal or project data may be present"
+
+
+def category(path: Path) -> str:
+    """Return a rough, explainable grouping based on names and extensions."""
+    parts = {part.casefold() for part in path.parts}
+    name = path.name.casefold()
+    extension = path.suffix.casefold()
+    if parts & {"node_modules", "deriveddata", ".gradle", ".m2", ".npm", ".venv", "venv"} or name in {"build", "dist", ".next", "__pycache__"}:
+        return "Development"
+    if name in {".cache", "caches", "cache", "logs", "tmp", "temp"}:
+        return "Caches"
+    if extension in {".mp4", ".mov", ".mkv", ".avi", ".wav", ".mp3", ".flac", ".psd", ".raw", ".jpg", ".jpeg", ".png", ".heic"}:
+        return "Media"
+    if name in {"applications", "program files", "program files (x86)", "library", "appdata"} or extension in {".app", ".exe", ".dmg", ".pkg", ".msi"}:
+        return "Apps"
+    if extension in {".pdf", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".txt", ".md", ".zip", ".7z", ".tar", ".gz"}:
+        return "Personal files"
+    return "Other"
+
+
+def category_totals(rows: list[dict]) -> list[tuple[str, int]]:
+    totals: dict[str, int] = {}
+    for row in rows:
+        bucket = row.get("category") or category(Path(row["path"]))
+        totals[bucket] = totals.get(bucket, 0) + row["allocated_bytes"]
+    return sorted(totals.items(), key=lambda item: (-item[1], item[0]))
 
 
 def validate_tree(path: Path, device: int, depth: int = 0) -> tuple[bool, str]:
@@ -229,6 +283,35 @@ def linux_trash(path: Path, device: int) -> Path:
     raise OSError("Could not allocate a unique Trash name")
 
 
+def linux_restore(trashed_path: Path) -> Path:
+    unresolved = trashed_path.expanduser().absolute()
+    trashed = unresolved.parent.resolve(strict=True) / unresolved.name
+    trashed_stat = trashed.lstat()
+    if stat.S_ISLNK(trashed_stat.st_mode) or not (stat.S_ISREG(trashed_stat.st_mode) or stat.S_ISDIR(trashed_stat.st_mode)):
+        raise ValueError("Refusing a symbolic link or special Trash item")
+    files = trashed.parent
+    trash_root = files.parent
+    recognized_root = trash_root.name == "Trash" or trash_root.name.startswith(".Trash-") or (trash_root.parent.name == ".Trash" and trash_root.name == str(os.getuid()))
+    if files.name != "files" or not recognized_root:
+        raise ValueError("Path is not inside a recognized Linux Trash directory")
+    info_path = trash_root / "info" / f"{trashed.name}.trashinfo"
+    if info_path.is_symlink() or not info_path.is_file():
+        raise ValueError("Trash metadata is missing or unsafe; item was not restored")
+    encoded_path = next((line[5:] for line in info_path.read_text(encoding="utf-8").splitlines() if line.startswith("Path=")), None)
+    if not encoded_path:
+        raise ValueError("Original path is missing from Trash metadata")
+    original = Path(urllib.parse.unquote(encoded_path))
+    if not original.is_absolute():
+        raise ValueError("Original path in Trash metadata is not absolute")
+    parent = original.parent.resolve(strict=True)
+    destination = parent / original.name
+    if destination.exists() or destination.is_symlink():
+        raise FileExistsError(f"Restore destination already exists: {destination}")
+    no_replace_rename(trashed, destination)
+    info_path.unlink(missing_ok=True)
+    return destination
+
+
 def windows_trash(path: Path) -> None:
     import ctypes
     from ctypes import wintypes
@@ -247,7 +330,7 @@ def mac_trash(path: Path) -> None:
     subprocess.run(["/usr/bin/osascript", "-e", script, str(path)], check=True, capture_output=True, text=True)
 
 
-def trash(path: Path, confirmation: str) -> None:
+def checked_target(path: Path) -> tuple[Path, os.stat_result]:
     unresolved = path.expanduser().absolute()
     parent = unresolved.parent.resolve(strict=True)
     absolute = parent / unresolved.name
@@ -262,6 +345,11 @@ def trash(path: Path, confirmation: str) -> None:
     ok, reason = validate_tree(absolute, st.st_dev)
     if not ok:
         raise ValueError(f"Blocked: {reason}")
+    return absolute, st
+
+
+def trash(path: Path, confirmation: str) -> Path | None:
+    absolute, st = checked_target(path)
     if confirmation != "TRASH":
         raise ValueError("Confirmation did not match. No item was moved.")
     # Recheck identity before platform handoff.
@@ -275,6 +363,7 @@ def trash(path: Path, confirmation: str) -> None:
     if system == "Linux":
         result = linux_trash(absolute, st.st_dev)
         print(f"Moved to Trash: {result}")
+        return result
     elif system == "Windows":
         windows_trash(absolute)
         print("Moved to the Recycle Bin. Restore it from Windows Recycle Bin.")
@@ -283,9 +372,10 @@ def trash(path: Path, confirmation: str) -> None:
         print("Moved to Trash. Restore it from Finder's Trash.")
     else:
         raise OSError(f"Trash is unsupported on {system}")
+    return None
 
 
-def browse(start: Path) -> int:
+def browse(start: Path, excludes: set[str] | None = None) -> int:
     current = start.expanduser().resolve(strict=True)
     history: list[Path] = []
     query = ""
@@ -293,8 +383,14 @@ def browse(start: Path) -> int:
     page = 0
     page_size = 20
     use_color = color_enabled()
+    selected_paths: set[str] = set()
+    undo_stack: list[Path] = []
     while True:
-        rows = scan(current)
+        try:
+            rows = scan(current, excludes, show_progress=True)
+        except KeyboardInterrupt:
+            print("\nScan cancelled.", file=sys.stderr)
+            return 130
         visible = [row for row in rows if query.casefold() in row["name"].casefold() and (not filter_name or row["classification"].casefold() == filter_name)]
         pages = max(1, (len(visible) + page_size - 1) // page_size)
         page = min(page, pages - 1)
@@ -310,15 +406,21 @@ def browse(start: Path) -> int:
         if free is not None:
             summary += f" · volume free {human_bytes(free)}"
         print(f"{headline} — {summary} (page {page + 1}/{pages})")
+        if rows:
+            print(paint("Rough grouping by names · estimates", "bold", use_color))
+            for bucket, amount in category_totals(rows)[:5]:
+                bar = paint(size_bar(amount, total, 18), CATEGORY_COLORS.get(bucket, "blue"), use_color)
+                print(f"  {bucket:<15} {bar} {human_bytes(amount):>9}")
         for number, row in enumerate(shown, 1):
             suffix = "/" if row["kind"] == "directory" else ""
             marker = " [incomplete]" if row["incomplete"] else ""
             klass = paint(f"{row['classification']:<9}", label_color(row["classification"]), use_color)
             bar = paint(size_bar(row["allocated_bytes"], rows[0]["allocated_bytes"] if rows else 0), "blue", use_color)
-            print(f"{number:>2}. {bar} {human_bytes(row['allocated_bytes']):>9}  {klass} {row['name']}{suffix}{marker}")
+            selected = "◆ " if row["path"] in selected_paths else "  "
+            print(f"{number:>2}. {selected}{bar} {human_bytes(row['allocated_bytes']):>9}  {klass} {row['name']}{suffix}{marker}")
         if not shown:
             print("No matching items.")
-        print("Commands: number=open | i N=info | t N=trash | / text=search | f candidate/caution/protected/clear | b=back | r=refresh | n/p=page | q=quit")
+        print("Commands: number=open | i N=info | s N=select | t N=preview/move | t=move selected | u=undo Linux move | / text=search | f label | b/r/n/p | q")
         try:
             command = input("> ").strip()
         except (EOFError, KeyboardInterrupt):
@@ -326,6 +428,17 @@ def browse(start: Path) -> int:
             return 0
         if command == "q":
             return 0
+        if command in {"u", "undo"}:
+            if not undo_stack:
+                print("No Linux Trash move is available to undo in this session.")
+                continue
+            try:
+                restored = linux_restore(undo_stack[-1])
+                undo_stack.pop()
+                print(f"Restored: {restored}")
+            except (OSError, ValueError) as error:
+                print(f"Restore failed: {error}")
+            continue
         if command == "b":
             if history:
                 current = history.pop()
@@ -355,20 +468,87 @@ def browse(start: Path) -> int:
             page = 0
             continue
         pieces = command.split()
-        action, number_text = ("open", pieces[0]) if len(pieces) == 1 else (pieces[0].casefold(), pieces[1]) if len(pieces) == 2 else ("", "")
+        action, number_text = ("open", pieces[0]) if len(pieces) == 1 and pieces[0].isdigit() else (pieces[0].casefold(), pieces[1]) if len(pieces) == 2 else (pieces[0].casefold(), "") if len(pieces) == 1 else ("", "")
+        if action in {"t", "trash"} and not number_text:
+            if not selected_paths:
+                print("Select items first with s N.")
+                continue
+            targets = [Path(value) for value in sorted(selected_paths)]
+            previews = []
+            blocked = []
+            for target in targets:
+                try:
+                    absolute, st = checked_target(target)
+                    bytes_used, _, incomplete = measure(absolute)
+                    if incomplete:
+                        raise ValueError("scan is incomplete")
+                    previews.append((absolute, bytes_used, category(absolute)))
+                except (OSError, ValueError) as error:
+                    blocked.append((target, str(error)))
+            print("Cleanup preview · space is allocated size, not a guarantee of reclaimed space")
+            for target, amount, bucket in previews:
+                print(f"  {human_bytes(amount):>9}  {bucket:<15} {target}")
+            if blocked:
+                print("Nothing moved; some selected items failed safety checks:")
+                for target, reason in blocked:
+                    print(f"  {target}: {reason}")
+                continue
+            if not previews:
+                print("No selected items remain.")
+                selected_paths.clear()
+                continue
+            total_preview = sum(amount for _, amount, _ in previews)
+            print(f"Selected {len(previews)} items · {human_bytes(total_preview)} allocated")
+            try:
+                confirmation = input("Type TRASH to move all selected items to the OS Trash: ")
+                if confirmation != "TRASH":
+                    print("Cancelled. Nothing was moved.")
+                    continue
+                moved = []
+                failed = []
+                for target, _, _ in previews:
+                    try:
+                        moved_path = trash(target, "TRASH")
+                        if moved_path is not None:
+                            undo_stack.append(moved_path)
+                        moved.append(str(target))
+                    except (OSError, ValueError, subprocess.SubprocessError) as error:
+                        failed.append((target, str(error)))
+                selected_paths.difference_update(moved)
+                print(f"Moved {len(moved)} of {len(previews)} selected items.")
+                for target, reason in failed:
+                    print(f"  Not moved: {target}: {reason}")
+            except (EOFError, KeyboardInterrupt):
+                print("Cancelled. Nothing was moved.")
+            continue
         if not number_text.isdigit() or not (1 <= int(number_text) <= len(shown)):
+            if action in {"s", "select"} and not number_text:
+                print("Use s followed by a visible item number.")
+                continue
             print("Enter a number from the visible list.")
             continue
         row = shown[int(number_text) - 1]
         selected = Path(row["path"])
+        if action in {"s", "select"}:
+            if row["path"] in selected_paths:
+                selected_paths.remove(row["path"])
+                print(f"Deselected {selected}")
+            else:
+                selected_paths.add(row["path"])
+                print(f"Selected {selected}")
+            continue
         if action in {"i", "info"}:
                 klass = paint(row["classification"], label_color(row["classification"]), use_color)
                 print(f"{klass}: {row['reason']}\nOn disk: {human_bytes(row['allocated_bytes'])}; file size: {human_bytes(row['logical_bytes'])}; items: {row['items']}; incomplete: {row['incomplete']}")
         elif action in {"t", "trash"}:
-            print(f"Target: {selected} ({row['allocated_bytes']:,} allocated bytes; {row['classification']})")
+            print(f"Cleanup preview · allocated size {human_bytes(row['allocated_bytes'])}; file size {human_bytes(row['logical_bytes'])}")
+            print(f"Classification: {row['classification']} · {row['reason']}")
+            print(f"Target: {selected}\nSpace is not guaranteed to be reclaimed until the OS Trash is emptied.")
             try:
                 confirmation = input("Type TRASH to move to the OS Trash: ")
-                trash(selected, confirmation)
+                moved_path = trash(selected, confirmation)
+                if moved_path is not None:
+                    undo_stack.append(moved_path)
             except (OSError, ValueError, subprocess.SubprocessError) as error:
                 print(f"Blocked or failed: {error}")
         elif action == "open" and row["kind"] == "directory":
@@ -388,12 +568,16 @@ def main() -> int:
     sub = parser.add_subparsers(dest="command")
     browse_parser = sub.add_parser("browse", help="open the interactive browser")
     browse_parser.add_argument("path", nargs="?", default=str(Path.home()))
+    browse_parser.add_argument("--exclude", action="append", default=[], metavar="NAME", help="exclude a basename at any depth; repeat to add more")
     scan_parser = sub.add_parser("scan", help="list direct children with recursively measured sizes")
     scan_parser.add_argument("path", nargs="?", default=str(Path.home()))
     scan_parser.add_argument("--json", action="store_true", help="emit machine-readable JSON")
+    scan_parser.add_argument("--exclude", action="append", default=[], metavar="NAME", help="exclude a basename at any depth; repeat to add more")
     trash_parser = sub.add_parser("trash", help="move one item to the OS trash/recycle bin")
     trash_parser.add_argument("path")
     trash_parser.add_argument("--confirm", required=True, help="must be exactly TRASH")
+    restore_parser = sub.add_parser("restore", help="restore an item from the Linux Trash")
+    restore_parser.add_argument("path", help="path to item in the Linux Trash files directory")
     args = parser.parse_args()
     if args.command is None:
         if sys.stdin.isatty() and sys.stdout.isatty():
@@ -402,12 +586,12 @@ def main() -> int:
         return 0
     try:
         if args.command == "browse":
-            return browse(Path(args.path))
+            return browse(Path(args.path), set(args.exclude))
         if args.command == "scan":
             root = Path(args.path).expanduser()
-            rows = scan(root)
+            rows = scan(root, set(args.exclude), show_progress=True)
             if args.json:
-                print(json.dumps({"path": str(root.resolve()), "direct_item_count": len(rows), "returned_item_count": len(rows), "omitted_item_count": 0, "total_allocated_bytes": sum(row["allocated_bytes"] for row in rows), "incomplete_item_count": sum(bool(row["incomplete"]) for row in rows), "items": rows}, ensure_ascii=False, indent=2))
+                print(json.dumps({"path": str(root.resolve()), "direct_item_count": len(rows), "returned_item_count": len(rows), "omitted_item_count": 0, "excluded_names": sorted(set(args.exclude)), "total_allocated_bytes": sum(row["allocated_bytes"] for row in rows), "incomplete_item_count": sum(bool(row["incomplete"]) for row in rows), "category_totals": dict(category_totals(rows)), "category_basis": "heuristic name and file extension grouping", "items": rows}, ensure_ascii=False, indent=2))
             else:
                 print(f"{root.resolve()} — {len(rows)} direct items")
                 for row in rows[:MAX_ITEMS]:
@@ -416,8 +600,16 @@ def main() -> int:
                 if len(rows) > MAX_ITEMS:
                     print(f"Showing largest {MAX_ITEMS} of {len(rows)} items")
             return 0
+        if args.command == "restore":
+            if platform.system() != "Linux":
+                raise OSError("In-app restore is currently supported on Linux; use the OS Trash UI on Windows/macOS")
+            print(f"Restored: {linux_restore(Path(args.path))}")
+            return 0
         trash(Path(args.path).expanduser(), args.confirm)
         return 0
+    except KeyboardInterrupt:
+        print("\nScan cancelled.", file=sys.stderr)
+        return 130
     except (OSError, ValueError, subprocess.SubprocessError) as error:
         print(f"disksift: {error}", file=sys.stderr)
         return 1
