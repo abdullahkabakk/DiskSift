@@ -32,7 +32,8 @@ NSString *DSLocalize(NSString *text) {
                @"Usage\n"
                @"  disksift                  Open home interactively\n"
                @"  disksift [folder]         Open the specified folder\n"
-               @"  disksift scan [folder]    Print the listing and exit\n"
+               @"  disksift scan [folder]    Print direct items and recursive directory sizes\n"
+               @"  disksift scan --json [folder]    Print a machine-readable JSON report\n"
                @"  disksift /                Open the Mac root (may take a while)\n"
                @"  disksift --help           Help\n"
                @"  disksift --version        Version\n"
@@ -43,7 +44,8 @@ NSString *DSLocalize(NSString *text) {
                @"  / text = search by name   f candidate|caution|protected = filter by label\n"
                @"/ or f clear = remove filter   q = quit\n"
                @"Red PROTECTED items cannot be moved with this tool. Green CANDIDATE labels\n"
-               @"are estimates. Check contents before deleting.";
+               @"are estimates. Check contents before deleting. Allocated space is not a guarantee\n"
+               @"of space reclaimed after removal. JSON includes direct items and recursive directory sizes.";
     }
     static NSDictionary<NSString *, NSString *> *translations;
     static dispatch_once_t once;
@@ -91,6 +93,10 @@ NSString *DSLocalize(NSString *text) {
             @"Dosya veya yol değişmiş. Yeniden tarayın.": @"File or path has changed. Scan again.",
             @"Toplam ölçülen alan %s  |  Birimde kullanılabilir %s\n": @"Total measured space %s  |  Available on volume %s\n",
             @"Toplam ölçülen alan %s\n": @"Total measured space %s\n",
+            @"Ölçülen ayrılmış alan %s  |  Birimde kullanılabilir %s\n": @"Measured allocated space %s  |  Available on volume %s\n",
+            @"Ölçülen ayrılmış alan %s\n": @"Measured allocated space %s\n",
+            @"Gösterilmeyen öğeler: %llu | Bu öğelerin ölçülen ayrılmış alanı: %s\n": @"Omitted items: %llu | Their measured allocated space: %s\n",
+            @"Ayrılmış alan ölçümüdür; silince geri kazanılacak alanla aynı olmayabilir.": @"This is allocated space; it may differ from space reclaimed after removal.",
             @"%llu doğrudan öğe": @"%llu direct items",
             @" | En büyük %zu gösteriliyor": @" | Showing the largest %zu",
             @"Gösterilecek öğe yok.\n": @"No items to display.\n",
@@ -105,7 +111,7 @@ NSString *DSLocalize(NSString *text) {
             @"Video, ses veya büyük görsel verileri yüksek alan kullanabilir.": @"Video, audio, or large images may use substantial space.",
             @"Boyut, klasörün okunabilen alt öğelerinin toplamını içerir. İçeri girmek için numarasını yazın.": @"Size includes readable items in the folder. Enter its number to open it.",
             @"Gösterilen alan dosyanın diskte ayırdığı bloklardan hesaplanır.": @"Displayed space is calculated from blocks allocated on disk.",
-            @"Diskte %s | Mantıksal boyut %s | Dosya/bağ %llu\n": @"On disk %s | Logical size %s | Files/links %llu\n",
+            @"Ayrılmış alan %s | Mantıksal boyut %s | Dosya/bağ %llu\n": @"Allocated space %s | Logical size %s | Files/links %llu\n",
             @"Okunamayan veya atlanan bölüm %llu\n": @"Unreadable or skipped sections %llu\n",
             @"Aday etiketi güvenli silme garantisi vermez. İçeriği kontrol edin.\n": @"The candidate label does not guarantee safe deletion. Check the contents.\n",
             @"<geçersiz dosya adı>": @"<invalid filename>",
