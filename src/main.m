@@ -1,4 +1,4 @@
-#import "common.h"
+#import "policy.h"
 #include <errno.h>
 #include <stdio.h>
 #include <string.h>
@@ -12,7 +12,10 @@ static void report(NSString *path, Listing *listing) {
     puts("");
     for (size_t i = 0; i < listing->count; i++) {
         Entry *entry = &listing->items[i];
-        printf("%3zu  %10s  %s%s\n", i + 1, formatBytes(entry->usage.bytes).UTF8String,
+        NSString *reason = nil;
+        int kind = classify(entryPath(path, entry), entry->usage, &reason);
+        const char *tag = kind == 2 ? "KORUMALI" : kind == 1 ? "ADAY" : "DIKKAT";
+        printf("%3zu  %10s  %-9s %s%s\n", i + 1, formatBytes(entry->usage.bytes).UTF8String, tag,
                displayString(nameString(entry->name)).UTF8String,
                entry->usage.flags & INCOMPLETE ? " [eksik]" : "");
     }
@@ -20,6 +23,7 @@ static void report(NSString *path, Listing *listing) {
 
 int main(int argc, const char *argv[]) {
     @autoreleasepool {
+        initPolicy();
         if (argc > 1 && (!strcmp(argv[1], "--help") || !strcmp(argv[1], "-h"))) {
             puts("DiskSift\n  disksift [klasör]\n  disksift scan [klasör]");
             return 0;
